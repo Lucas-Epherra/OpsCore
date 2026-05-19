@@ -709,3 +709,14 @@ GET    /technicians
 ```
 
 With JSON responses following the structures defined in this document.
+
+# Open Questions for Backend
+
+Before implementation, the backend team should confirm:
+
+1. Will the API use `camelCase` or `snake_case` in JSON responses?
+2. Will incident IDs be strings, numbers or UUIDs?
+3. Will technicians be a real database model for the MVP?
+4. Should `resolved` and `closed` be separate statuses, or should the MVP use only one final status?
+5. Will the backend expose these routes under `/api`, `/api/v1` or another prefix?
+6. Will validation errors follow the proposed format?
