@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import AssignTechnicianForm from "@/components/incidents/AssignTechnicianForm";
 import CloseIncidentForm from "@/components/incidents/CloseIncidentForm";
 import StatusBadge from "@/components/incidents/StatusBadge";
-import { getAllMergedIncidents } from "@/lib/incidentStorage";
+import { getIncidents } from "@/lib/api";
 import { formatDate } from "@/utils/formatDate";
 
 /**
@@ -19,32 +19,26 @@ import { formatDate } from "@/utils/formatDate";
  * pero la búsqueda completa del incidente debe hacerse del lado cliente para
  * soportar tanto:
  *
- * - incidentes mockeados desde src/data/incidents.js,
+ * - incidentes mockeados,
  * - incidentes creados localmente desde /incidents/new,
  * - cambios locales de asignación, estado y resolución.
  *
- * Cuando exista backend, esta lógica debería reemplazarse por:
- * GET /api/incidents/:id
+ * La lectura queda delegada en lib/api.js para mantener una única capa de datos.
  */
 export default function IncidentDetailClient({ incidentId, initialIncidents }) {
   const [incident, setIncident] = useState(null);
   const [hasLoaded, setHasLoaded] = useState(false);
 
   /**
-   * Busca el incidente combinando:
-   * - mock data base,
-   * - incidentes creados localmente,
-   * - cambios guardados en localStorage.
+   * Busca el incidente mediante la capa temporal de API.
    */
-  const syncIncidentState = useCallback(() => {
-    const mergedIncidents = getAllMergedIncidents(initialIncidents);
-    const selectedIncident = mergedIncidents.find(
-      (item) => item.id === incidentId,
-    );
+  const syncIncidentState = useCallback(async () => {
+    const incidents = await getIncidents();
+    const selectedIncident = incidents.find((item) => item.id === incidentId);
 
     setIncident(selectedIncident || null);
     setHasLoaded(true);
-  }, [incidentId, initialIncidents]);
+  }, [incidentId]);
 
   /**
    * Sincronizamos al montar el componente y cuando cambian los datos locales.
@@ -91,7 +85,7 @@ export default function IncidentDetailClient({ incidentId, initialIncidents }) {
           <p className="mt-2 text-sm leading-6 text-[var(--text-muted)]">
             No existe un incidente con el identificador solicitado. Puede haber
             sido eliminado del almacenamiento local o no estar disponible en la
-            mock data.
+            data temporal.
           </p>
         </article>
       </section>

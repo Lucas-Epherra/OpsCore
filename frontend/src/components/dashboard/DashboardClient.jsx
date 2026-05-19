@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 
 import IncidentCard from "@/components/incidents/IncidentCard";
-import { getAllMergedIncidents, INCIDENT_STATUS } from "@/lib/incidentStorage";
+import { getIncidents } from "@/lib/api";
+import { INCIDENT_STATUS } from "@/lib/incidentStorage";
 
 /**
  * Dashboard cliente para métricas operativas.
@@ -17,44 +18,43 @@ import { getAllMergedIncidents, INCIDENT_STATUS } from "@/lib/incidentStorage";
  * - cierres de incidentes,
  * - fechas de resolución.
  *
- * Cuando integremos Django, esta lógica debería simplificarse porque la API
- * ya debería devolver los incidentes actualizados.
+ * La lectura queda delegada en lib/api.js para evitar que este componente
+ * dependa directamente de mock data o helpers de persistencia local.
  */
 export default function DashboardClient({ initialIncidents }) {
   const [displayedIncidents, setDisplayedIncidents] =
     useState(initialIncidents);
 
   /**
-   * Combina la mock data original con los cambios guardados localmente.
+   * Sincroniza los incidentes visibles mediante la capa temporal de API.
    *
-   * No modificamos src/data/incidents.js.
-   * Solo generamos una versión actualizada para mostrar en pantalla.
+   * En el MVP actual, getIncidents combina:
+   * - mock data base,
+   * - incidentes creados localmente,
+   * - cambios locales de asignación o cierre.
    */
-  const syncLocalIncidentState = useCallback(() => {
-    const mergedIncidents = getAllMergedIncidents(initialIncidents);
+  const syncIncidentState = useCallback(async () => {
+    const incidents = await getIncidents();
 
-    setDisplayedIncidents(mergedIncidents);
-  }, [initialIncidents]);
+    setDisplayedIncidents(incidents);
+  }, []);
 
   /**
    * Sincronizamos el dashboard al montar el componente y cuando ocurren cambios.
    */
   useEffect(() => {
-    syncLocalIncidentState();
+    syncIncidentState();
 
-    window.addEventListener("opscore-incident-updated", syncLocalIncidentState);
-    window.addEventListener("storage", syncLocalIncidentState);
-    window.addEventListener("focus", syncLocalIncidentState);
+    window.addEventListener("opscore-incident-updated", syncIncidentState);
+    window.addEventListener("storage", syncIncidentState);
+    window.addEventListener("focus", syncIncidentState);
 
     return () => {
-      window.removeEventListener(
-        "opscore-incident-updated",
-        syncLocalIncidentState,
-      );
-      window.removeEventListener("storage", syncLocalIncidentState);
-      window.removeEventListener("focus", syncLocalIncidentState);
+      window.removeEventListener("opscore-incident-updated", syncIncidentState);
+      window.removeEventListener("storage", syncIncidentState);
+      window.removeEventListener("focus", syncIncidentState);
     };
-  }, [syncLocalIncidentState]);
+  }, [syncIncidentState]);
 
   const totalIncidents = displayedIncidents.length;
 
@@ -71,7 +71,7 @@ export default function DashboardClient({ initialIncidents }) {
   ).length;
 
   /**
-   * Por ahora mostramos los primeros incidentes del mock actualizado.
+   * Por ahora mostramos los primeros incidentes de la lista sincronizada.
    * Más adelante, con backend, convendría ordenar por createdAt o updatedAt.
    */
   const latestIncidents = displayedIncidents.slice(0, 2);
