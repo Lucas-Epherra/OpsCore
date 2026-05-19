@@ -65,7 +65,7 @@ export default function IncidentDetailClient({ incidentId, initialIncidents }) {
   if (!hasLoaded) {
     return (
       <section className="page-container">
-        <p className="text-[var(--text-muted)]">Cargando incidente...</p>
+        <p className="text-(--text-muted)">Cargando incidente...</p>
       </section>
     );
   }
@@ -77,12 +77,12 @@ export default function IncidentDetailClient({ incidentId, initialIncidents }) {
           ← Volver a incidentes
         </Link>
 
-        <article className="rounded-[var(--radius-md)] border border-[rgba(176,42,55,0.3)] bg-[rgba(176,42,55,0.08)] p-6">
-          <h1 className="text-2xl font-bold text-[var(--text-primary)]">
+        <article className="rounded-md border border-[rgba(176,42,55,0.3)] bg-[rgba(176,42,55,0.08)] p-6">
+          <h1 className="text-2xl font-bold text-(--text-primary)">
             Incidente no encontrado
           </h1>
 
-          <p className="mt-2 text-sm leading-6 text-[var(--text-muted)]">
+          <p className="mt-2 text-sm leading-6 text-(--text-muted)">
             No existe un incidente con el identificador solicitado. Puede haber
             sido eliminado del almacenamiento local o no estar disponible en la
             data temporal.
@@ -108,7 +108,7 @@ export default function IncidentDetailClient({ incidentId, initialIncidents }) {
             <p className="page-description">{incident.description}</p>
 
             {incident.isLocalOnly ? (
-              <p className="mt-4 inline-flex rounded-[var(--radius-xs)] border border-[rgba(65,90,119,0.28)] bg-[rgba(65,90,119,0.1)] px-3 py-1 text-sm font-bold text-[#263d5c]">
+              <p className="mt-4 inline-flex rounded-xs border border-[rgba(65,90,119,0.28)] bg-[rgba(65,90,119,0.1)] px-3 py-1 text-sm font-bold text-[#263d5c]">
                 Incidente creado localmente
               </p>
             ) : null}
@@ -119,7 +119,7 @@ export default function IncidentDetailClient({ incidentId, initialIncidents }) {
           </div>
         </div>
 
-        <div className="mt-8 grid gap-4 border-t border-[var(--border-muted)] pt-6 md:grid-cols-2 xl:grid-cols-3">
+        <div className="mt-8 grid gap-4 border-t border-(--border-muted) pt-6 md:grid-cols-2 xl:grid-cols-3">
           <DetailItem label="ID" value={incident.id} />
           <DetailItem label="Tipo" value={incident.type} />
           <DetailItem label="Área" value={incident.area} />
@@ -150,12 +150,12 @@ export default function IncidentDetailClient({ incidentId, initialIncidents }) {
         </div>
 
         {incident.status === "Cerrado" ? (
-          <div className="mt-8 rounded-[var(--radius-md)] border border-[rgba(45,106,79,0.28)] bg-[rgba(45,106,79,0.08)] p-5">
-            <p className="font-bold text-[var(--status-resolved)]">
+          <div className="mt-8 rounded-md border border-[rgba(45,106,79,0.28)] bg-[rgba(45,106,79,0.08)] p-5">
+            <p className="font-bold text-(--status-resolved)">
               Resolución
             </p>
 
-            <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
+            <p className="mt-2 text-sm leading-6 text-(--text-secondary)">
               {incident.resolutionNote ||
                 "Incidente cerrado. La nota de resolución no está disponible."}
             </p>
@@ -187,12 +187,12 @@ export default function IncidentDetailClient({ incidentId, initialIncidents }) {
  */
 function DetailItem({ label, value }) {
   return (
-    <div className="rounded-[var(--radius-md)] border border-[var(--border-muted)] bg-[var(--surface-soft)] p-5 transition hover:border-[var(--brand-accent)]">
-      <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--text-muted)]">
+    <div className="rounded-md border border-(--border-muted) bg-(--surface-soft) p-5 transition hover:border-(--brand-accent)">
+      <p className="text-xs font-bold uppercase tracking-[0.16em] text-(--text-muted)">
         {label}
       </p>
 
-      <p className="mt-3 font-bold leading-6 text-[var(--text-primary)]">
+      <p className="mt-3 font-bold leading-6 text-(--text-primary)">
         {value || "Sin información"}
       </p>
     </div>

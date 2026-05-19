@@ -110,7 +110,7 @@ export default function DashboardClient({ initialIncidents }) {
 
       <section className="mt-8 grid gap-6 lg:grid-cols-[1.4fr_0.8fr]">
         <div>
-          <h2 className="text-xl font-bold text-[var(--text-primary)]">
+          <h2 className="text-xl font-bold text-(--text-primary)">
             Incidentes recientes
           </h2>
 
@@ -124,16 +124,16 @@ export default function DashboardClient({ initialIncidents }) {
         <aside className="panel p-6">
           <p className="page-eyebrow">Lectura rápida</p>
 
-          <h2 className="text-xl font-bold text-[var(--text-primary)]">
+          <h2 className="text-xl font-bold text-(--text-primary)">
             Estado del MVP
           </h2>
 
-          <p className="mt-3 text-sm leading-6 text-[var(--text-muted)]">
+          <p className="mt-3 text-sm leading-6 text-(--text-muted)">
             El objetivo del MVP es validar el flujo base: reportar, visualizar
             estado, asignar responsable y dejar trazabilidad.
           </p>
 
-          <div className="mt-5 grid gap-3 text-sm text-[var(--text-secondary)]">
+          <div className="mt-5 grid gap-3 text-sm text-(--text-secondary)">
             <p>• Reporte mobile-first</p>
             <p>• Seguimiento por estado</p>
             <p>• Métricas iniciales sincronizadas localmente</p>
@@ -165,17 +165,17 @@ function MetricCard({ label, value, helper, tone = "neutral" }) {
 
   return (
     <article
-      className={`relative overflow-hidden rounded-[var(--radius-md)] border p-5 shadow-[var(--shadow-card)] before:absolute before:inset-y-0 before:left-0 before:w-1 ${
+      className={`relative overflow-hidden rounded-md border p-5 shadow-(--shadow-card) before:absolute before:inset-y-0 before:left-0 before:w-1 ${
         toneStyles[tone] || toneStyles.neutral
       }`}
     >
-      <p className="text-sm font-medium text-[var(--text-muted)]">{label}</p>
+      <p className="text-sm font-medium text-(--text-muted)">{label}</p>
 
-      <p className="mt-4 text-3xl font-black tracking-tight text-[var(--text-primary)]">
+      <p className="mt-4 text-3xl font-black tracking-tight text-(--text-primary)">
         {value}
       </p>
 
-      <p className="mt-3 text-sm text-[var(--text-secondary)]">{helper}</p>
+      <p className="mt-3 text-sm text-(--text-secondary)">{helper}</p>
     </article>
   );
 }
