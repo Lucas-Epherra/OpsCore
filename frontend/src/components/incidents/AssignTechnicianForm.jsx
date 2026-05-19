@@ -3,11 +3,8 @@
 import { useEffect, useState } from "react";
 
 import { technicians } from "@/constants/technicians";
-import {
-  getIncidentUpdateById,
-  INCIDENT_STATUS,
-  saveIncidentAssignment,
-} from "@/lib/incidentStorage";
+import { assignTechnicianToIncident } from "@/lib/api";
+import { getIncidentUpdateById, INCIDENT_STATUS } from "@/lib/incidentStorage";
 
 /**
  * Formulario para asignar un técnico responsable a un incidente.
@@ -15,7 +12,8 @@ import {
  * Este componente representa una acción del supervisor:
  * tomar un incidente abierto, asignar responsable y moverlo a "En proceso".
  *
- * Es Client Component porque usa estado local y localStorage.
+ * Es Client Component porque usa estado local e interacción de usuario.
+ * La persistencia de la acción queda delegada en lib/api.js.
  */
 export default function AssignTechnicianForm({
   incidentId,
@@ -25,6 +23,7 @@ export default function AssignTechnicianForm({
   const [selectedTechnicianId, setSelectedTechnicianId] = useState("");
   const [assignedTo, setAssignedTo] = useState(currentAssignedTo);
   const [status, setStatus] = useState(currentStatus);
+  const [errorMessage, setErrorMessage] = useState("");
 
   /**
    * Al cargar el componente, revisamos si este incidente ya tiene cambios
@@ -39,8 +38,13 @@ export default function AssignTechnicianForm({
     setStatus(savedIncident.status || currentStatus);
   }, [incidentId, currentAssignedTo, currentStatus]);
 
-  function handleSubmit(event) {
+  /**
+   * Envía la asignación del técnico mediante la capa de API temporal.
+   */
+  async function handleSubmit(event) {
     event.preventDefault();
+
+    setErrorMessage("");
 
     if (!selectedTechnicianId) return;
 
@@ -48,16 +52,25 @@ export default function AssignTechnicianForm({
       (technician) => technician.id === selectedTechnicianId,
     );
 
-    if (!selectedTechnician) return;
+    if (!selectedTechnician) {
+      setErrorMessage("No se pudo encontrar el técnico seleccionado.");
+      return;
+    }
 
-    const updatedIncident = saveIncidentAssignment({
-      incidentId,
-      assignedTo: selectedTechnician.name,
-    });
+    try {
+      const updatedIncident = await assignTechnicianToIncident(
+        incidentId,
+        selectedTechnician,
+      );
 
-    setAssignedTo(updatedIncident.assignedTo);
-    setStatus(updatedIncident.status);
-    setSelectedTechnicianId("");
+      setAssignedTo(updatedIncident.assignedTo);
+      setStatus(updatedIncident.status);
+      setSelectedTechnicianId("");
+    } catch (error) {
+      setErrorMessage(
+        error?.message || "No se pudo asignar el técnico. Intentá nuevamente.",
+      );
+    }
   }
 
   const isSubmitDisabled = !selectedTechnicianId;
@@ -100,7 +113,10 @@ export default function AssignTechnicianForm({
           <select
             id="technician"
             value={selectedTechnicianId}
-            onChange={(event) => setSelectedTechnicianId(event.target.value)}
+            onChange={(event) => {
+              setSelectedTechnicianId(event.target.value);
+              setErrorMessage("");
+            }}
             className="form-control"
           >
             <option value="">Seleccionar técnico</option>
@@ -112,6 +128,15 @@ export default function AssignTechnicianForm({
             ))}
           </select>
         </div>
+
+        {errorMessage ? (
+          <div
+            className="rounded-md border border-[rgba(220,38,38,0.28)] bg-[rgba(220,38,38,0.08)] px-4 py-3 text-sm font-medium text-[var(--status-critical)]"
+            role="alert"
+          >
+            {errorMessage}
+          </div>
+        ) : null}
 
         <button
           type="submit"
