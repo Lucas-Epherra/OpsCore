@@ -12,6 +12,7 @@ The goal is to align both teams around:
 - Response body structure.
 - Expected status codes.
 - Data naming conventions.
+- API values vs frontend labels.
 
 This contract is not final. It should evolve as the backend implementation progresses.
 
@@ -61,7 +62,7 @@ Recommended format:
 - ISO 8601 strings for dates.
 - Stable string IDs.
 - Lowercase enum values for backend-safe data.
-- Human-readable labels can be handled by the frontend.
+- Human-readable labels should be handled by the frontend.
 
 Example date:
 
@@ -70,6 +71,41 @@ Example date:
   "createdAt": "2026-05-19T10:30:00.000Z"
 }
 ```
+
+---
+
+## Data Values vs UI Labels
+
+The API should return stable backend-safe values.
+
+The frontend is responsible for translating those values into user-facing labels.
+
+Example API response:
+
+```json
+{
+  "status": "in_progress",
+  "priority": "high",
+  "area": "production"
+}
+```
+
+Example frontend display:
+
+```txt
+Estado: En proceso
+Prioridad: Alta
+Área: Producción
+```
+
+The backend should not return UI labels such as `"En proceso"`, `"Alta"` or `"Producción"` as canonical values.
+
+Recommended rule:
+
+- API values: English, lowercase, backend-safe.
+- Frontend labels: Spanish, user-facing.
+- Endpoints: English.
+- JSON properties: English.
 
 ---
 
@@ -86,6 +122,8 @@ type Incident = {
   type: IncidentType;
   priority: IncidentPriority;
   status: IncidentStatus;
+  shift?: IncidentShift | null;
+  location?: string | null;
   reporterName: string;
   assignedTechnicianId?: string | null;
   assignedTechnicianName?: string | null;
@@ -120,7 +158,7 @@ const priorityLabels = {
 ### IncidentStatus
 
 ```ts
-type IncidentStatus = "open" | "in_progress" | "resolved" | "closed";
+type IncidentStatus = "open" | "in_progress" | "closed";
 ```
 
 Recommended frontend labels:
@@ -128,8 +166,7 @@ Recommended frontend labels:
 ```ts
 const statusLabels = {
   open: "Abierto",
-  in_progress: "En progreso",
-  resolved: "Resuelto",
+  in_progress: "En proceso",
   closed: "Cerrado"
 };
 ```
@@ -173,7 +210,8 @@ type IncidentType =
   | "accident"
   | "near_miss"
   | "preventive_maintenance"
-  | "operational_issue";
+  | "operational_issue"
+  | "other";
 ```
 
 Recommended frontend labels:
@@ -186,7 +224,26 @@ const typeLabels = {
   accident: "Accidente",
   near_miss: "Casi accidente",
   preventive_maintenance: "Mantenimiento preventivo",
-  operational_issue: "Problema operativo"
+  operational_issue: "Problema operativo",
+  other: "Otro"
+};
+```
+
+### IncidentShift
+
+Initial accepted values:
+
+```ts
+type IncidentShift = "morning" | "afternoon" | "night";
+```
+
+Recommended frontend labels:
+
+```ts
+const shiftLabels = {
+  morning: "Mañana",
+  afternoon: "Tarde",
+  night: "Noche"
 };
 ```
 
@@ -238,6 +295,8 @@ Body:
     "type": "mechanical_failure",
     "priority": "high",
     "status": "open",
+    "shift": "morning",
+    "location": "Línea 2, sector envasado",
     "reporterName": "Operador Línea 1",
     "assignedTechnicianId": null,
     "assignedTechnicianName": null,
@@ -282,6 +341,8 @@ Body:
   "type": "mechanical_failure",
   "priority": "high",
   "status": "open",
+  "shift": "morning",
+  "location": "Línea 2, sector envasado",
   "reporterName": "Operador Línea 1",
   "assignedTechnicianId": null,
   "assignedTechnicianName": null,
@@ -325,6 +386,8 @@ POST /incidents
   "area": "production",
   "type": "mechanical_failure",
   "priority": "high",
+  "shift": "morning",
+  "location": "Línea 2, sector envasado",
   "reporterName": "Juan Pérez"
 }
 ```
@@ -337,7 +400,20 @@ description
 area
 type
 priority
+shift
+location
+```
+
+### Optional fields
+
+```txt
 reporterName
+```
+
+If `reporterName` is not provided, backend may use a default value such as:
+
+```txt
+Operario sin identificar
 ```
 
 ### Success response
@@ -359,6 +435,8 @@ Body:
   "type": "mechanical_failure",
   "priority": "high",
   "status": "open",
+  "shift": "morning",
+  "location": "Línea 2, sector envasado",
   "reporterName": "Juan Pérez",
   "assignedTechnicianId": null,
   "assignedTechnicianName": null,
@@ -416,7 +494,6 @@ PATCH /incidents/incident-1/status
 ```txt
 open
 in_progress
-resolved
 closed
 ```
 
@@ -439,6 +516,8 @@ Body:
   "type": "mechanical_failure",
   "priority": "high",
   "status": "in_progress",
+  "shift": "morning",
+  "location": "Línea 2, sector envasado",
   "reporterName": "Operador Línea 1",
   "assignedTechnicianId": null,
   "assignedTechnicianName": null,
@@ -490,6 +569,8 @@ Body:
   "type": "mechanical_failure",
   "priority": "high",
   "status": "in_progress",
+  "shift": "morning",
+  "location": "Línea 2, sector envasado",
   "reporterName": "Operador Línea 1",
   "assignedTechnicianId": "tech-1",
   "assignedTechnicianName": "Carlos Medina",
@@ -557,6 +638,8 @@ Body:
   "type": "mechanical_failure",
   "priority": "high",
   "status": "closed",
+  "shift": "morning",
+  "location": "Línea 2, sector envasado",
   "reporterName": "Operador Línea 1",
   "assignedTechnicianId": "tech-1",
   "assignedTechnicianName": "Carlos Medina",
@@ -590,12 +673,14 @@ Body:
   {
     "id": "tech-1",
     "name": "Carlos Medina",
+    "role": "Técnico de mantenimiento",
     "area": "maintenance",
     "available": true
   },
   {
     "id": "tech-2",
     "name": "María Gómez",
+    "role": "Técnica de calidad",
     "area": "quality",
     "available": true
   }
@@ -646,16 +731,67 @@ The frontend should not depend directly on mock data inside UI components.
 Recommended frontend architecture:
 
 ```txt
-components
+components/pages
   ↓
-lib/api.js or lib/incidentStorage.js
+lib/api.js
   ↓
-mock data, local route handlers or real backend API
+mock data, localStorage, local route handlers or real backend API
 ```
 
 This allows the frontend to continue working with mock data while the backend is not ready.
 
 When the backend is available, the frontend should only need to replace the data access layer, not the UI components.
+
+---
+
+# Current Frontend Implementation Notes
+
+The current frontend MVP still uses Spanish UI labels in some mock data and localStorage records.
+
+Examples:
+
+```txt
+"Abierto"
+"En proceso"
+"Cerrado"
+"Alta"
+"Media"
+"Producción"
+```
+
+This is acceptable for the current mock-based MVP.
+
+However, for backend integration, the recommended API contract is to use canonical backend-safe values:
+
+```txt
+open
+in_progress
+closed
+high
+medium
+production
+```
+
+If the backend returns canonical values, the frontend will map them to Spanish labels before rendering the UI.
+
+This mapping should live in frontend constants, not inside backend responses.
+
+Current frontend local records may also use names such as:
+
+```txt
+reportedBy
+assignedTo
+```
+
+Recommended backend API names are:
+
+```txt
+reporterName
+assignedTechnicianId
+assignedTechnicianName
+```
+
+If needed, the frontend can normalize backend responses in `lib/api.js`.
 
 ---
 
@@ -666,11 +802,27 @@ Backend should confirm:
 - Final base URL.
 - Final endpoint names.
 - Final enum values.
-- Whether IDs are strings or numbers.
+- Whether IDs are strings, numbers or UUIDs.
 - Whether dates are generated by the backend.
 - Whether filtering is supported in `GET /incidents`.
 - Whether technicians are a real model or temporary mock data.
 - Whether authentication will be required for the MVP.
+- Whether the API will use `camelCase` or `snake_case` in JSON responses.
+
+---
+
+# Open Questions for Backend
+
+Before implementation, the backend team should confirm:
+
+1. Will the API use `camelCase` or `snake_case` in JSON responses?
+2. Will incident IDs be strings, numbers or UUIDs?
+3. Will technicians be a real database model for the MVP?
+4. Should the MVP use only `closed` as the final status, or should `resolved` and `closed` be separate statuses?
+5. Will the backend expose these routes under `/api`, `/api/v1` or another prefix?
+6. Will validation errors follow the proposed format?
+7. Will `shift` and `location` be required fields in the backend model?
+8. Will `reporterName` be optional or required?
 
 ---
 
@@ -709,14 +861,3 @@ GET    /technicians
 ```
 
 With JSON responses following the structures defined in this document.
-
-# Open Questions for Backend
-
-Before implementation, the backend team should confirm:
-
-1. Will the API use `camelCase` or `snake_case` in JSON responses?
-2. Will incident IDs be strings, numbers or UUIDs?
-3. Will technicians be a real database model for the MVP?
-4. Should `resolved` and `closed` be separate statuses, or should the MVP use only one final status?
-5. Will the backend expose these routes under `/api`, `/api/v1` or another prefix?
-6. Will validation errors follow the proposed format?
