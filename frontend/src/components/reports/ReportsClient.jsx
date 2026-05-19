@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { getIncidents } from "@/lib/api";
 import { INCIDENT_STATUS } from "@/lib/incidentStorage";
+import DemoRoleGate from "@/components/demo/DemoRoleGate";
+import { DEMO_PERMISSIONS } from "@/constants/demoRoles";
 
 /**
  * Reportes cliente para análisis operativo.
@@ -92,66 +94,68 @@ export default function ReportsClient({ initialIncidents }) {
   }, [displayedIncidents]);
 
   return (
-    <>
-      <section className="mt-8 grid gap-4 md:grid-cols-4">
-        <MetricCard
-          label="Alta prioridad"
-          value={metrics.highPriorityIncidents}
-          helper="Incidentes que requieren atención rápida"
-          tone="critical"
-        />
+    <DemoRoleGate permission={DEMO_PERMISSIONS.VIEW_REPORTS}>
+      <>
+        <section className="mt-8 grid gap-4 md:grid-cols-4">
+          <MetricCard
+            label="Alta prioridad"
+            value={metrics.highPriorityIncidents}
+            helper="Incidentes que requieren atención rápida"
+            tone="critical"
+          />
 
-        <MetricCard
-          label="Calidad"
-          value={metrics.qualityIncidents}
-          helper="Desvíos asociados al control de calidad"
-          tone="progress"
-        />
+          <MetricCard
+            label="Calidad"
+            value={metrics.qualityIncidents}
+            helper="Desvíos asociados al control de calidad"
+            tone="progress"
+          />
 
-        <MetricCard
-          label="Seguridad"
-          value={metrics.securityIncidents}
-          helper="Eventos relacionados con seguridad operativa"
-          tone="neutral"
-        />
+          <MetricCard
+            label="Seguridad"
+            value={metrics.securityIncidents}
+            helper="Eventos relacionados con seguridad operativa"
+            tone="neutral"
+          />
 
-        <MetricCard
-          label="Tasa de cierre"
-          value={`${metrics.closureRate}%`}
-          helper={`${metrics.closedIncidents} de ${metrics.totalIncidents} incidentes cerrados`}
-          tone="resolved"
-        />
-      </section>
+          <MetricCard
+            label="Tasa de cierre"
+            value={`${metrics.closureRate}%`}
+            helper={`${metrics.closedIncidents} de ${metrics.totalIncidents} incidentes cerrados`}
+            tone="resolved"
+          />
+        </section>
 
-      <section className="mt-8 grid gap-6 lg:grid-cols-2">
-        <ReportPanel
-          title="Incidentes por área"
-          description="Permite detectar sectores con mayor concentración de reportes."
-          items={incidentsByArea}
-        />
+        <section className="mt-8 grid gap-6 lg:grid-cols-2">
+          <ReportPanel
+            title="Incidentes por área"
+            description="Permite detectar sectores con mayor concentración de reportes."
+            items={incidentsByArea}
+          />
 
-        <ReportPanel
-          title="Incidentes por tipo"
-          description="Ayuda a identificar patrones operativos y posibles causas recurrentes."
-          items={incidentsByType}
-        />
-      </section>
+          <ReportPanel
+            title="Incidentes por tipo"
+            description="Ayuda a identificar patrones operativos y posibles causas recurrentes."
+            items={incidentsByType}
+          />
+        </section>
 
-      <section className="panel mt-8 p-6">
-        <p className="page-eyebrow">Roadmap analítico</p>
+        <section className="panel mt-8 p-6">
+          <p className="page-eyebrow">Roadmap analítico</p>
 
-        <h2 className="text-xl font-bold text-(--text-primary)">
-          Próximos indicadores
-        </h2>
+          <h2 className="text-xl font-bold text-(--text-primary)">
+            Próximos indicadores
+          </h2>
 
-        <div className="mt-4 grid gap-4 text-sm text-(--text-muted) md:grid-cols-2">
-          <p>• Tiempo promedio de resolución por área.</p>
-          <p>• Causas raíz más frecuentes.</p>
-          <p>• Tasa de cierre semanal o mensual.</p>
-          <p>• Comparativa entre incidentes abiertos y cerrados.</p>
-        </div>
-      </section>
-    </>
+          <div className="mt-4 grid gap-4 text-sm text-(--text-muted) md:grid-cols-2">
+            <p>• Tiempo promedio de resolución por área.</p>
+            <p>• Causas raíz más frecuentes.</p>
+            <p>• Tasa de cierre semanal o mensual.</p>
+            <p>• Comparativa entre incidentes abiertos y cerrados.</p>
+          </div>
+        </section>
+      </>{" "}
+    </DemoRoleGate>
   );
 }
 
@@ -200,9 +204,7 @@ function MetricCard({ label, value, helper, tone = "neutral" }) {
         {value}
       </p>
 
-      <p className="mt-3 text-sm leading-5 text-(--text-secondary)">
-        {helper}
-      </p>
+      <p className="mt-3 text-sm leading-5 text-(--text-secondary)">{helper}</p>
     </article>
   );
 }
@@ -214,9 +216,7 @@ function ReportPanel({ title, description, items }) {
   return (
     <article className="panel p-6">
       <div>
-        <h2 className="text-xl font-bold text-(--text-primary)">
-          {title}
-        </h2>
+        <h2 className="text-xl font-bold text-(--text-primary)">{title}</h2>
 
         <p className="mt-2 text-sm leading-6 text-(--text-muted)">
           {description}

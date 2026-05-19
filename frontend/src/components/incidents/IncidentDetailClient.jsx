@@ -8,6 +8,9 @@ import CloseIncidentForm from "@/components/incidents/CloseIncidentForm";
 import StatusBadge from "@/components/incidents/StatusBadge";
 import { getIncidents } from "@/lib/api";
 import { formatDate } from "@/utils/formatDate";
+import DemoRoleBadge from "@/components/demo/DemoRoleBadge";
+import DemoRoleGate from "@/components/demo/DemoRoleGate";
+import { DEMO_PERMISSIONS } from "@/constants/demoRoles";
 
 /**
  * Detalle cliente de un incidente.
@@ -94,6 +97,7 @@ export default function IncidentDetailClient({ incidentId, initialIncidents }) {
 
   return (
     <section className="page-container space-y-8">
+      <DemoRoleBadge />
       <Link href="/incidents" className="btn-secondary w-fit">
         ← Volver a incidentes
       </Link>
@@ -144,16 +148,16 @@ export default function IncidentDetailClient({ incidentId, initialIncidents }) {
           <DetailItem
             label="Fecha de resolución"
             value={
-              incident.resolvedAt ? formatDate(incident.resolvedAt) : "Pendiente"
+              incident.resolvedAt
+                ? formatDate(incident.resolvedAt)
+                : "Pendiente"
             }
           />
         </div>
 
         {incident.status === "Cerrado" ? (
           <div className="mt-8 rounded-md border border-[rgba(45,106,79,0.28)] bg-[rgba(45,106,79,0.08)] p-5">
-            <p className="font-bold text-(--status-resolved)">
-              Resolución
-            </p>
+            <p className="font-bold text-(--status-resolved)">Resolución</p>
 
             <p className="mt-2 text-sm leading-6 text-(--text-secondary)">
               {incident.resolutionNote ||
@@ -163,17 +167,21 @@ export default function IncidentDetailClient({ incidentId, initialIncidents }) {
         ) : null}
       </article>
 
-      <AssignTechnicianForm
-        incidentId={incident.id}
-        currentAssignedTo={incident.assignedTo}
-        currentStatus={incident.status}
-      />
+      <DemoRoleGate permission={DEMO_PERMISSIONS.ASSIGN_INCIDENT}>
+        <AssignTechnicianForm
+          incidentId={incident.id}
+          currentAssignedTo={incident.assignedTo}
+          currentStatus={incident.status}
+        />
+      </DemoRoleGate>
 
-      <CloseIncidentForm
-        incidentId={incident.id}
-        currentStatus={incident.status}
-        currentResolvedAt={incident.resolvedAt}
-      />
+      <DemoRoleGate permission={DEMO_PERMISSIONS.CLOSE_INCIDENT}>
+        <CloseIncidentForm
+          incidentId={incident.id}
+          currentStatus={incident.status}
+          currentResolvedAt={incident.resolvedAt}
+        />
+      </DemoRoleGate>
     </section>
   );
 }
