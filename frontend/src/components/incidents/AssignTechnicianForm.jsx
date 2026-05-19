@@ -80,21 +80,21 @@ export default function AssignTechnicianForm({
       <div className="mb-6">
         <p className="page-eyebrow">Gestión del incidente</p>
 
-        <h2 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
+        <h2 className="text-2xl font-bold tracking-tight text-(--text-primary)">
           Asignar técnico
         </h2>
 
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--text-muted)]">
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-(--text-muted)">
           Seleccioná un responsable para iniciar la resolución del incidente.
           Esta acción mueve el caso a estado En proceso.
         </p>
       </div>
 
-      <div className="mb-6 grid gap-4 rounded-[var(--radius-md)] border border-[var(--border-muted)] bg-[var(--surface-soft)] p-5 md:grid-cols-2">
+      <div className="mb-6 grid gap-4 rounded-md border border-(--border-muted) bg-(--surface-soft) p-5 md:grid-cols-2">
         <InfoBlock label="Responsable actual" value={assignedTo} />
 
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--text-muted)]">
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-(--text-muted)">
             Estado
           </p>
 
@@ -131,7 +131,7 @@ export default function AssignTechnicianForm({
 
         {errorMessage ? (
           <div
-            className="rounded-md border border-[rgba(220,38,38,0.28)] bg-[rgba(220,38,38,0.08)] px-4 py-3 text-sm font-medium text-[var(--status-critical)]"
+            className="rounded-md border border-[rgba(220,38,38,0.28)] bg-[rgba(220,38,38,0.08)] px-4 py-3 text-sm font-medium text-(--status-critical)"
             role="alert"
           >
             {errorMessage}
@@ -141,7 +141,7 @@ export default function AssignTechnicianForm({
         <button
           type="submit"
           disabled={isSubmitDisabled}
-          className="btn-primary disabled:cursor-not-allowed disabled:border-[var(--border-soft)] disabled:bg-[var(--surface-muted)] disabled:text-[var(--text-disabled)]"
+          className="btn-primary disabled:cursor-not-allowed disabled:border-(--border-soft) disabled:bg-(--surface-muted) disabled:text-(--text-disabled)"
         >
           Asignar técnico
         </button>
@@ -156,11 +156,11 @@ export default function AssignTechnicianForm({
 function InfoBlock({ label, value }) {
   return (
     <div>
-      <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--text-muted)]">
+      <p className="text-xs font-bold uppercase tracking-[0.16em] text-(--text-muted)">
         {label}
       </p>
 
-      <p className="mt-3 font-bold text-[var(--text-primary)]">{value}</p>
+      <p className="mt-3 font-bold text-(--text-primary)">{value}</p>
     </div>
   );
 }

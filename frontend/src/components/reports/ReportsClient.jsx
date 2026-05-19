@@ -140,11 +140,11 @@ export default function ReportsClient({ initialIncidents }) {
       <section className="panel mt-8 p-6">
         <p className="page-eyebrow">Roadmap analítico</p>
 
-        <h2 className="text-xl font-bold text-[var(--text-primary)]">
+        <h2 className="text-xl font-bold text-(--text-primary)">
           Próximos indicadores
         </h2>
 
-        <div className="mt-4 grid gap-4 text-sm text-[var(--text-muted)] md:grid-cols-2">
+        <div className="mt-4 grid gap-4 text-sm text-(--text-muted) md:grid-cols-2">
           <p>• Tiempo promedio de resolución por área.</p>
           <p>• Causas raíz más frecuentes.</p>
           <p>• Tasa de cierre semanal o mensual.</p>
@@ -190,17 +190,17 @@ function MetricCard({ label, value, helper, tone = "neutral" }) {
 
   return (
     <article
-      className={`relative overflow-hidden rounded-[var(--radius-md)] border p-5 shadow-[var(--shadow-card)] before:absolute before:inset-y-0 before:left-0 before:w-1 ${
+      className={`relative overflow-hidden rounded-md border p-5 shadow-(--shadow-card) before:absolute before:inset-y-0 before:left-0 before:w-1 ${
         toneStyles[tone] || toneStyles.neutral
       }`}
     >
-      <p className="text-sm font-medium text-[var(--text-muted)]">{label}</p>
+      <p className="text-sm font-medium text-(--text-muted)">{label}</p>
 
-      <p className="mt-4 text-3xl font-black tracking-tight text-[var(--text-primary)]">
+      <p className="mt-4 text-3xl font-black tracking-tight text-(--text-primary)">
         {value}
       </p>
 
-      <p className="mt-3 text-sm leading-5 text-[var(--text-secondary)]">
+      <p className="mt-3 text-sm leading-5 text-(--text-secondary)">
         {helper}
       </p>
     </article>
@@ -214,11 +214,11 @@ function ReportPanel({ title, description, items }) {
   return (
     <article className="panel p-6">
       <div>
-        <h2 className="text-xl font-bold text-[var(--text-primary)]">
+        <h2 className="text-xl font-bold text-(--text-primary)">
           {title}
         </h2>
 
-        <p className="mt-2 text-sm leading-6 text-[var(--text-muted)]">
+        <p className="mt-2 text-sm leading-6 text-(--text-muted)">
           {description}
         </p>
       </div>
@@ -227,9 +227,9 @@ function ReportPanel({ title, description, items }) {
         {items.map((item) => (
           <div
             key={item.label}
-            className="flex items-center justify-between rounded-[var(--radius-sm)] border border-[var(--border-muted)] bg-[var(--surface-soft)] px-4 py-3"
+            className="flex items-center justify-between rounded-sm border border-(--border-muted) bg-(--surface-soft) px-4 py-3"
           >
-            <span className="text-sm font-bold text-[var(--text-secondary)]">
+            <span className="text-sm font-bold text-(--text-secondary)">
               {item.label}
             </span>
 

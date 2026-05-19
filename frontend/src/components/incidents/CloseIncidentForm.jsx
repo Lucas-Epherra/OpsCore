@@ -96,42 +96,42 @@ export default function CloseIncidentForm({
       <div className="mb-6">
         <p className="page-eyebrow">Resolución</p>
 
-        <h2 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
+        <h2 className="text-2xl font-bold tracking-tight text-(--text-primary)">
           Cerrar incidente
         </h2>
 
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--text-muted)]">
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-(--text-muted)">
           Registrá la solución aplicada para cerrar el incidente y dejar
           trazabilidad del trabajo realizado.
         </p>
       </div>
 
       {isClosed ? (
-        <div className="mb-6 rounded-[var(--radius-md)] border border-[rgba(45,106,79,0.28)] bg-[rgba(45,106,79,0.08)] p-5">
-          <p className="font-bold text-[var(--status-resolved)]">
+        <div className="mb-6 rounded-md border border-[rgba(45,106,79,0.28)] bg-[rgba(45,106,79,0.08)] p-5">
+          <p className="font-bold text-(--status-resolved)">
             Incidente cerrado
           </p>
 
-          <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
+          <p className="mt-2 text-sm leading-6 text-(--text-secondary)">
             {resolutionNote ||
               "Incidente cerrado. La nota de resolución no está disponible."}
           </p>
 
-          <p className="mt-4 text-xs font-bold uppercase tracking-[0.16em] text-[var(--text-muted)]">
+          <p className="mt-4 text-xs font-bold uppercase tracking-[0.16em] text-(--text-muted)">
             Fecha de resolución
           </p>
 
-          <p className="mt-1 font-bold text-[var(--text-primary)]">
+          <p className="mt-1 font-bold text-(--text-primary)">
             {resolvedAt ? formatDate(resolvedAt) : "Sin información"}
           </p>
         </div>
       ) : null}
 
       {!isClosed && !canClose ? (
-        <div className="mb-6 rounded-[var(--radius-md)] border border-[rgba(176,137,0,0.3)] bg-[rgba(176,137,0,0.1)] p-5">
+        <div className="mb-6 rounded-md border border-[rgba(176,137,0,0.3)] bg-[rgba(176,137,0,0.1)] p-5">
           <p className="font-bold text-[#7a5f00]">Asignación requerida</p>
 
-          <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
+          <p className="mt-2 text-sm leading-6 text-(--text-secondary)">
             Para cerrar este incidente, primero debe estar asignado a un técnico
             y figurar en estado En proceso.
           </p>
@@ -160,7 +160,7 @@ export default function CloseIncidentForm({
 
           {errorMessage ? (
             <div
-              className="rounded-md border border-[rgba(220,38,38,0.28)] bg-[rgba(220,38,38,0.08)] px-4 py-3 text-sm font-medium text-[var(--status-critical)]"
+              className="rounded-md border border-[rgba(220,38,38,0.28)] bg-[rgba(220,38,38,0.08)] px-4 py-3 text-sm font-medium text-(--status-critical)"
               role="alert"
             >
               {errorMessage}
@@ -170,7 +170,7 @@ export default function CloseIncidentForm({
           <button
             type="submit"
             disabled={isSubmitDisabled}
-            className="btn-warning disabled:cursor-not-allowed disabled:border-[var(--border-soft)] disabled:bg-[var(--surface-muted)] disabled:text-[var(--text-disabled)]"
+            className="btn-warning disabled:cursor-not-allowed disabled:border-(--border-soft) disabled:bg-(--surface-muted) disabled:text-(--text-disabled)"
           >
             Cerrar incidente
           </button>
