@@ -1,40 +1,68 @@
 import { incidents } from "@/data/incidents";
+import {
+  getAllMergedIncidents,
+  getCreatedIncidents,
+  notifyIncidentUpdated,
+  saveCreatedIncidents,
+} from "@/lib/incidentStorage";
 
 const INCIDENTS_ENDPOINT = "/api/incidents";
 
+const CONNECTION_ERROR_MESSAGE =
+  "Error de conexión. No se pudo registrar el incidente. Revisá tu conexión e intentá nuevamente.";
+
+const DEFAULT_CREATE_INCIDENT_ERROR =
+  "No se pudo registrar el incidente. Intentá nuevamente.";
+
 /**
- * Capa temporal de acceso a datos.
+ * Capa temporal de acceso a datos de incidentes.
  *
- * Actualmente algunas lecturas todavía usan mock data local.
- * Las operaciones de escritura pasan por una ruta API interna para poder
- * detectar errores reales de red, servidor u offline antes de confirmar éxito.
+ * Esta capa funciona como fachada entre la UI y la fuente de datos actual.
+ * Mientras no exista backend real, combina mock data, incidentes creados
+ * localmente y actualizaciones guardadas en localStorage.
+ *
+ * Cuando Django esté disponible, esta capa debería ser el único lugar a adaptar
+ * para consumir endpoints reales sin modificar componentes visuales.
  */
 
 /**
- * Obtiene todos los incidentes.
+ * Obtiene todos los incidentes visibles para la aplicación.
+ *
+ * Actualmente combina:
+ * - incidentes mock de src/data/incidents.js,
+ * - incidentes creados localmente,
+ * - cambios locales de asignación o cierre.
  *
  * Futuro endpoint esperado:
  * GET /api/incidents
  */
 export async function getIncidents() {
-  return incidents;
+  return getAllMergedIncidents(incidents);
 }
 
 /**
- * Obtiene un incidente específico por ID.
+ * Obtiene un incidente específico por ID desde la lista mergeada.
+ *
+ * Esto permite encontrar tanto incidentes mock como incidentes creados
+ * localmente desde el formulario.
  *
  * Futuro endpoint esperado:
  * GET /api/incidents/:id
  */
 export async function getIncidentById(id) {
-  return incidents.find((incident) => incident.id === id);
+  const mergedIncidents = getAllMergedIncidents(incidents);
+
+  return mergedIncidents.find((incident) => incident.id === id) || null;
 }
 
 /**
  * Crea un nuevo incidente usando una petición HTTP real.
  *
- * Esto permite que el frontend detecte correctamente errores de red,
- * modo offline o fallos del servidor antes de mostrar éxito al usuario.
+ * La ruta interna /api/incidents simula el futuro backend y permite validar
+ * escenarios reales como errores de red, servidor u offline.
+ *
+ * Si la petición responde correctamente, el incidente devuelto se persiste
+ * localmente para que aparezca en listado, dashboard y reportes.
  *
  * Futuro endpoint esperado:
  * POST /api/incidents
@@ -53,18 +81,17 @@ export async function createIncident(incidentData) {
     const responseData = await safelyReadJson(response);
 
     if (!response.ok) {
-      throw new Error(
-        responseData?.message ||
-          "No se pudo registrar el incidente. Intentá nuevamente."
-      );
+      throw new Error(responseData?.message || DEFAULT_CREATE_INCIDENT_ERROR);
     }
 
-    return responseData.incident;
+    if (!responseData?.incident) {
+      throw new Error(DEFAULT_CREATE_INCIDENT_ERROR);
+    }
+
+    return persistCreatedIncident(responseData.incident);
   } catch (error) {
     if (error instanceof TypeError) {
-      throw new Error(
-        "Error de conexión. No se pudo registrar el incidente. Revisá tu conexión e intentá nuevamente."
-      );
+      throw new Error(CONNECTION_ERROR_MESSAGE);
     }
 
     throw error;
@@ -88,7 +115,7 @@ export async function assignTechnicianToIncident(incidentId, technicianData) {
     {
       incidentId,
       technicianData,
-    }
+    },
   );
 
   return {
@@ -96,6 +123,33 @@ export async function assignTechnicianToIncident(incidentId, technicianData) {
     assignedTo: technicianData.name,
     status: "En proceso",
   };
+}
+
+/**
+ * Persiste localmente el incidente creado por la ruta API temporal.
+ *
+ * Guardamos el incidente retornado por la API simulada para evitar generar
+ * un segundo ID local desde el formulario y mantener una única fuente de verdad.
+ */
+function persistCreatedIncident(incident) {
+  const createdIncidents = getCreatedIncidents();
+
+  const incidentToPersist = {
+    ...incident,
+    isLocalOnly: true,
+  };
+
+  const nextCreatedIncidents = [
+    incidentToPersist,
+    ...createdIncidents.filter(
+      (createdIncident) => createdIncident.id !== incidentToPersist.id,
+    ),
+  ];
+
+  saveCreatedIncidents(nextCreatedIncidents);
+  notifyIncidentUpdated(incidentToPersist.id);
+
+  return incidentToPersist;
 }
 
 /**

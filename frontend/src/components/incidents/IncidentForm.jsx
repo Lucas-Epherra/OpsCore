@@ -13,7 +13,6 @@ import {
   initialIncidentFormState,
 } from "@/constants/incidentOptions";
 import { createIncident } from "@/lib/api";
-import { createLocalIncident } from "@/lib/incidentStorage";
 
 const CONNECTION_ERROR_MESSAGE =
   "Error de conexión. No se pudo registrar el incidente. Revisá tu conexión e intentá nuevamente.";
@@ -21,9 +20,9 @@ const CONNECTION_ERROR_MESSAGE =
 /**
  * Formulario principal para reportar incidentes.
  *
- * Primero intenta registrar el incidente mediante una petición HTTP real.
- * Solo si la petición responde correctamente, persiste una copia local para
- * mantener funcionando el flujo demo de listado, dashboard y reportes.
+ * Envía el incidente mediante la capa de API temporal. Esa capa se encarga de
+ * validar la petición HTTP interna y persistir localmente el resultado solo si
+ * la creación fue exitosa.
  */
 export default function IncidentForm() {
   const [formData, setFormData] = useState(initialIncidentFormState);
@@ -92,7 +91,7 @@ export default function IncidentForm() {
   }
 
   /**
-   * Normaliza los datos antes de enviarlos a la capa de API/localStorage.
+   * Normaliza los datos antes de enviarlos a la capa de API.
    */
   function buildIncidentPayload() {
     return {
@@ -165,8 +164,7 @@ export default function IncidentForm() {
    * Envía el formulario.
    *
    * Si la petición HTTP falla, no se limpia el formulario y no se confirma
-   * un registro ficticio. Esto corrige el comportamiento reportado por QA
-   * en modo offline.
+   * un registro ficticio. La persistencia local queda centralizada en lib/api.js.
    */
   async function handleSubmit(event) {
     event.preventDefault();
@@ -187,9 +185,7 @@ export default function IncidentForm() {
     setErrorMessage("");
 
     try {
-      await createIncident(incidentPayload);
-
-      const newIncident = createLocalIncident(incidentPayload);
+      const newIncident = await createIncident(incidentPayload);
 
       setLastSubmittedIncident(newIncident);
       setSuccessMessage(
@@ -234,7 +230,7 @@ export default function IncidentForm() {
 
           <div className="min-w-0">
             <dt className="font-bold text-(--text-primary)">Tipo</dt>
-            <dd className="mt-1 wrap-break-wordword text-(--text-secondary)">
+            <dd className="mt-1 wrap-break-word text-(--text-secondary)">
               {lastSubmittedIncident.type}
             </dd>
           </div>
@@ -295,7 +291,6 @@ export default function IncidentForm() {
         />
 
         <div className="grid items-start gap-5 md:grid-cols-2">
-          {" "}
           <SelectField
             id="area"
             name="area"
@@ -306,6 +301,7 @@ export default function IncidentForm() {
             options={incidentAreas}
             placeholder="Seleccionar área"
           />
+
           <div className="space-y-4">
             <SelectField
               id="type"
@@ -333,7 +329,6 @@ export default function IncidentForm() {
         </div>
 
         <div className="grid items-start gap-5 md:grid-cols-2">
-          {" "}
           <SelectField
             id="priority"
             name="priority"
@@ -344,6 +339,7 @@ export default function IncidentForm() {
             options={incidentPriorities}
             placeholder="Seleccionar prioridad"
           />
+
           <SelectField
             id="shift"
             name="shift"
@@ -357,7 +353,6 @@ export default function IncidentForm() {
         </div>
 
         <div className="grid items-start gap-5 md:grid-cols-2">
-          {" "}
           <TextField
             id="location"
             name="location"
@@ -367,6 +362,7 @@ export default function IncidentForm() {
             error={errors.location}
             placeholder="Ej: Línea 2, sector envasado"
           />
+
           <TextField
             id="reporterName"
             name="reporterName"
