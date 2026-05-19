@@ -1,12 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-import {
-  getIncidentUpdateById,
-  INCIDENT_STATUS,
-  saveIncidentResolution,
-} from "@/lib/incidentStorage";
+import { closeIncident } from "@/lib/api";
+import { getIncidentUpdateById, INCIDENT_STATUS } from "@/lib/incidentStorage";
 import { formatDate } from "@/utils/formatDate";
 
 /**
@@ -14,6 +11,8 @@ import { formatDate } from "@/utils/formatDate";
  *
  * Este componente representa la acción posterior a la asignación:
  * el técnico o supervisor documenta la solución aplicada y cierra el caso.
+ *
+ * La persistencia de la acción queda delegada en lib/api.js.
  */
 export default function CloseIncidentForm({
   incidentId,
@@ -23,6 +22,7 @@ export default function CloseIncidentForm({
   const [status, setStatus] = useState(currentStatus);
   const [resolvedAt, setResolvedAt] = useState(currentResolvedAt);
   const [resolutionNote, setResolutionNote] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
 
   /**
    * Carga el estado local del incidente.
@@ -30,7 +30,7 @@ export default function CloseIncidentForm({
    * Se usa tanto al montar el componente como cuando otro componente
    * de la pantalla dispara el evento "opscore-incident-updated".
    */
-  function syncIncidentState() {
+  const syncIncidentState = useCallback(() => {
     const savedIncident = getIncidentUpdateById(incidentId);
 
     if (!savedIncident) return;
@@ -38,7 +38,7 @@ export default function CloseIncidentForm({
     setStatus(savedIncident.status || currentStatus);
     setResolvedAt(savedIncident.resolvedAt || currentResolvedAt);
     setResolutionNote(savedIncident.resolutionNote || "");
-  }
+  }, [incidentId, currentResolvedAt, currentStatus]);
 
   useEffect(() => {
     syncIncidentState();
@@ -57,23 +57,34 @@ export default function CloseIncidentForm({
         handleIncidentUpdated,
       );
     };
-  }, [incidentId]);
+  }, [incidentId, syncIncidentState]);
 
-  function handleSubmit(event) {
+  /**
+   * Envía la nota de resolución mediante la capa de API temporal.
+   */
+  async function handleSubmit(event) {
     event.preventDefault();
 
     const cleanResolutionNote = resolutionNote.trim();
 
+    setErrorMessage("");
+
     if (!cleanResolutionNote) return;
 
-    const updatedIncident = saveIncidentResolution({
-      incidentId,
-      resolutionNote: cleanResolutionNote,
-    });
+    try {
+      const updatedIncident = await closeIncident(
+        incidentId,
+        cleanResolutionNote,
+      );
 
-    setStatus(updatedIncident.status);
-    setResolvedAt(updatedIncident.resolvedAt);
-    setResolutionNote(updatedIncident.resolutionNote);
+      setStatus(updatedIncident.status);
+      setResolvedAt(updatedIncident.resolvedAt);
+      setResolutionNote(updatedIncident.resolutionNote);
+    } catch (error) {
+      setErrorMessage(
+        error?.message || "No se pudo cerrar el incidente. Intentá nuevamente.",
+      );
+    }
   }
 
   const isClosed = status === INCIDENT_STATUS.CLOSED;
@@ -138,11 +149,23 @@ export default function CloseIncidentForm({
               id="resolutionNote"
               rows={5}
               value={resolutionNote}
-              onChange={(event) => setResolutionNote(event.target.value)}
+              onChange={(event) => {
+                setResolutionNote(event.target.value);
+                setErrorMessage("");
+              }}
               placeholder="Ejemplo: Se reemplazó el rodamiento dañado y se verificó el funcionamiento de la cinta transportadora."
               className="form-control"
             />
           </div>
+
+          {errorMessage ? (
+            <div
+              className="rounded-md border border-[rgba(220,38,38,0.28)] bg-[rgba(220,38,38,0.08)] px-4 py-3 text-sm font-medium text-[var(--status-critical)]"
+              role="alert"
+            >
+              {errorMessage}
+            </div>
+          ) : null}
 
           <button
             type="submit"

@@ -4,6 +4,8 @@ import {
   getCreatedIncidents,
   notifyIncidentUpdated,
   saveCreatedIncidents,
+  saveIncidentAssignment,
+  saveIncidentResolution,
 } from "@/lib/incidentStorage";
 
 const INCIDENTS_ENDPOINT = "/api/incidents";
@@ -101,28 +103,49 @@ export async function createIncident(incidentData) {
 /**
  * Asigna un técnico responsable a un incidente.
  *
- * En la versión actual, la asignación se maneja desde el componente
- * AssignTechnicianForm usando localStorage.
+ * Actualmente persiste el cambio en localStorage mediante incidentStorage.
+ * Cuando exista backend real, esta función debería migrar a:
  *
- * Esta función queda preparada para mover esa lógica acá cuando exista API.
- *
- * Futuro endpoint esperado:
  * PATCH /api/incidents/:id/assign
  */
 export async function assignTechnicianToIncident(incidentId, technicianData) {
-  console.warn(
-    "assignTechnicianToIncident todavía no persiste datos. Pendiente integración con backend.",
-    {
-      incidentId,
-      technicianData,
-    },
-  );
+  if (!incidentId) {
+    throw new Error("No se pudo identificar el incidente.");
+  }
 
-  return {
+  if (!technicianData?.name) {
+    throw new Error("No se pudo identificar el técnico seleccionado.");
+  }
+
+  return saveIncidentAssignment({
     incidentId,
     assignedTo: technicianData.name,
-    status: "En proceso",
-  };
+  });
+}
+
+/**
+ * Cierra un incidente con una nota de resolución.
+ *
+ * Actualmente persiste el cambio en localStorage mediante incidentStorage.
+ * Cuando exista backend real, esta función debería migrar a:
+ *
+ * PATCH /api/incidents/:id/close
+ */
+export async function closeIncident(incidentId, resolutionNote) {
+  const cleanResolutionNote = resolutionNote?.trim();
+
+  if (!incidentId) {
+    throw new Error("No se pudo identificar el incidente.");
+  }
+
+  if (!cleanResolutionNote) {
+    throw new Error("La nota de resolución es obligatoria.");
+  }
+
+  return saveIncidentResolution({
+    incidentId,
+    resolutionNote: cleanResolutionNote,
+  });
 }
 
 /**
