@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import IncidentCard from "@/components/incidents/IncidentCard";
-import { getAllMergedIncidents } from "@/lib/incidentStorage";
+import { getIncidents } from "@/lib/api";
 
 /**
  * Listado client-side de incidentes.
@@ -11,29 +11,31 @@ import { getAllMergedIncidents } from "@/lib/incidentStorage";
  * Esta capa existe porque los cambios locales del MVP se guardan en localStorage,
  * y localStorage solo está disponible en el navegador.
  *
- * Flujo actual:
- * mock data original + cambios locales = incidentes actualizados en la UI.
- *
- * Cuando integremos backend, esta lógica debería reemplazarse por datos reales
- * provenientes de la API.
+ * La lectura queda delegada en lib/api.js para evitar que el componente dependa
+ * directamente de mock data o utilidades de persistencia local.
  */
 export default function IncidentListClient({ initialIncidents }) {
   const [visibleIncidents, setVisibleIncidents] = useState(initialIncidents);
 
   /**
-   * Sincroniza el listado con los cambios guardados localmente.
+   * Sincroniza el listado con la capa temporal de datos.
+   *
+   * En el estado actual del MVP, getIncidents combina:
+   * - mock data base,
+   * - incidentes creados localmente,
+   * - actualizaciones guardadas en localStorage.
    */
-  const syncLocalIncidentChanges = useCallback(() => {
-    const mergedIncidents = getAllMergedIncidents(initialIncidents);
+  const syncIncidentChanges = useCallback(async () => {
+    const mergedIncidents = await getIncidents();
 
     setVisibleIncidents(mergedIncidents);
-  }, [initialIncidents]);
+  }, []);
 
   useEffect(() => {
-    syncLocalIncidentChanges();
+    syncIncidentChanges();
 
     function handleIncidentUpdated() {
-      syncLocalIncidentChanges();
+      syncIncidentChanges();
     }
 
     window.addEventListener("opscore-incident-updated", handleIncidentUpdated);
@@ -48,7 +50,7 @@ export default function IncidentListClient({ initialIncidents }) {
       window.removeEventListener("storage", handleIncidentUpdated);
       window.removeEventListener("focus", handleIncidentUpdated);
     };
-  }, [syncLocalIncidentChanges]);
+  }, [syncIncidentChanges]);
 
   if (visibleIncidents.length === 0) {
     return (

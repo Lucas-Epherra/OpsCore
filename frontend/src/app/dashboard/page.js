@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import DashboardClient from "@/components/dashboard/DashboardClient";
-import { incidents } from "@/data/incidents";
+import { getIncidents } from "@/lib/api";
 
 /**
  * Página principal de métricas operativas.
@@ -9,12 +9,12 @@ import { incidents } from "@/data/incidents";
  * Esta pantalla muestra una vista general del estado de los incidentes:
  * total, abiertos, en proceso, cerrados e incidentes recientes.
  *
- * Importante:
- * Esta página sigue siendo Server Component.
- * Las métricas se delegan a DashboardClient porque necesitan leer localStorage
- * para reflejar cambios temporales mientras no existe backend.
+ * La lectura inicial pasa por lib/api.js para evitar que la página dependa
+ * directamente de mock data.
  */
-export default function DashboardPage() {
+export default async function DashboardPage() {
+  const incidents = await getIncidents();
+
   return (
     <main className="app-page">
       <section className="page-container">
@@ -31,20 +31,13 @@ export default function DashboardPage() {
           </div>
 
           <Link
-  href="/incidents/new"
-  className="inline-flex min-h-12 items-center justify-center rounded-2xl bg-orange-500 px-6 py-3 text-base font-black text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-orange-600 focus:outline-none focus:ring-4 focus:ring-orange-200"
->
-  Nuevo incidente
-</Link>
+            href="/incidents/new"
+            className="inline-flex min-h-12 items-center justify-center rounded-2xl bg-orange-500 px-6 py-3 text-base font-black text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-orange-600 focus:outline-none focus:ring-4 focus:ring-orange-200"
+          >
+            Nuevo incidente
+          </Link>
         </header>
 
-        {/*
-          DashboardClient recibe la mock data base y luego, del lado cliente,
-          la combina con los cambios guardados en localStorage.
-
-          Esto permite que el dashboard refleje asignaciones y cierres hechos
-          desde la página de detalle sin modificar la mock data original.
-        */}
         <DashboardClient initialIncidents={incidents} />
       </section>
     </main>

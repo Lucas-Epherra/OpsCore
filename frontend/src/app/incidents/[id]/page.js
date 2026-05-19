@@ -1,19 +1,17 @@
 import IncidentDetailClient from "@/components/incidents/IncidentDetailClient";
-import { incidents } from "@/data/incidents";
+import { getIncidents } from "@/lib/api";
 
 /**
- * Genera rutas estáticas para los incidentes mockeados.
+ * Genera rutas estáticas para los incidentes base disponibles en servidor.
  *
- * Ejemplo:
- * /incidents/INC-001
- * /incidents/INC-002
- *
- * Los incidentes creados localmente desde /incidents/new no pueden incluirse
- * acá porque viven en localStorage, y localStorage solo existe en el navegador.
+ * Los incidentes creados localmente desde /incidents/new no pueden incluirse acá
+ * porque viven en localStorage, y localStorage solo existe en el navegador.
  *
  * Por eso la búsqueda final del incidente se realiza en IncidentDetailClient.
  */
-export function generateStaticParams() {
+export async function generateStaticParams() {
+  const incidents = await getIncidents();
+
   return incidents.map((incident) => ({
     id: incident.id,
   }));
@@ -31,6 +29,7 @@ export default async function IncidentDetailPage({ params }) {
    * Mantenemos await params para compatibilidad con esta versión.
    */
   const { id } = await params;
+  const incidents = await getIncidents();
 
   return <IncidentDetailClient incidentId={id} initialIncidents={incidents} />;
 }
