@@ -1,72 +1,64 @@
-from django.shortcuts import render, redirect
-from django.contrib.auth import authenticate, login, logout
-from django.core.validators import validate_email
-from django.core.exceptions import ValidationError
-
-
-from .forms import UsuarioCreationForm
+from rest_framework import generics, permissions, status
+from rest_framework.response import Response
+from rest_framework.views import APIView
 from .models import Usuario
-from .utils import redirect_por_rol
+from .serializers import UsuarioSerializer, UsuarioCreateSerializer, UsuarioPerfilSerializer
+from .permissions import EsManager
+from rest_framework_simplejwt.views import TokenObtainPairView
+from rest_framework_simplejwt.tokens import RefreshToken
+from .serializers_auth import CustomTokenObtainPairSerializer
+
+class UsuarioListCreateView(generics.ListCreateAPIView):
+    queryset = Usuario.objects.all().select_related('area')
+    permission_classes = [permissions.IsAuthenticated, EsManager]
+
+    def get_serializer_class(self):
+        if self.request.method == 'POST':
+            return UsuarioCreateSerializer
+        return UsuarioSerializer
 
 
-# pagina de inicio
-def inicio(request):
-
-    if request.user.is_authenticated:
-        return redirect_por_rol(request.user)
-
-    return render(request, "inicio.html")
-
-# Cierre de session
-def logout_view(request):
-    logout(request)
-    return redirect("login")
-
-# Registro
-def registro(request):
-    if request.method == "POST":
-        form = UsuarioCreationForm(request.POST)
-        if form.is_valid():
-            form.save()
-            return redirect("login")
-    else:
-        form = UsuarioCreationForm()
-
-    return render(request, "registro.html", {"form": form})
+class UsuarioDetailView(generics.RetrieveUpdateAPIView):
+    queryset = Usuario.objects.all().select_related('area')
+    serializer_class = UsuarioSerializer
+    permission_classes = [permissions.IsAuthenticated, EsManager]
 
 
-# Login
-def login_view(request):
-    if request.method == "POST":
-        email = request.POST.get("email", "").strip()
-        password = request.POST.get("password", "").strip()
+class MiPerfilView(generics.RetrieveUpdateAPIView):
+    serializer_class = UsuarioPerfilSerializer
+    permission_classes = [permissions.IsAuthenticated]
 
-        if not email or not password:
-            return render(request, "login.html", {"error": "Completá todos los campos"})
+    def get_object(self):
+        return self.request.user
+    
+class LoginView(TokenObtainPairView):
+    serializer_class = CustomTokenObtainPairSerializer
 
+
+class LogoutView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
         try:
-            validate_email(email)
-        except ValidationError:
-            return render(request, "login.html", {"error": "Email inválido"})
-
-        try:
-            user_obj = Usuario.objects.get(email=email)
-        except Usuario.DoesNotExist:
-            return render(request, "login.html", {"error": "Credenciales inválidas"})
-
-        user = authenticate(request, username=user_obj.email, password=password)
-
-        if user is not None:
-            login(request, user)
-            return redirect_por_rol(user)
-
-        return render(request, "login.html", {"error": "Credenciales inválidas"})
-
-    return render(request, "login.html")
+            refresh_token = request.data.get("refresh")
+            token = RefreshToken(refresh_token)
+            token.blacklist()
+        except Exception:
+            pass  # Si el token ya expiró, igual cerramos sesión
+        return Response({"mensaje": "Sesión cerrada correctamente."})
 
 
-# Acceso denegado (VERSIÓN LIMPIA)
-def acceso_denegado(request):
-    return render(request, "acceso_denegado.html", {
-        "home_url": redirect_por_rol(request.user).url
-    })
+class MeView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        return Response({
+            'id': user.id,
+            'nombre': user.nombre,
+            'email': user.email,
+            'rol': user.rol,
+            'area_id': user.area_id,
+            'area_nombre': user.area.nombre if user.area else None,
+            'activo': user.activo,
+        })

@@ -1,151 +1,186 @@
-from django.shortcuts import render, get_object_or_404, redirect
-from django.contrib.auth.decorators import login_required
-from .forms import ReporteForm
-from .models import Reporte
-from usuarios.utils import redirect_por_rol
+from django.utils import timezone
+from rest_framework import generics, permissions, status
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from usuarios.permissions import EsOperador, EsSupervisorOManager, EsTecnico, EsManager
+from .models import Reporte, Area, TipoIncidente, CausaRaiz, HistorialReporte, ArchivoAdjunto, Notificacion
+from .serializers import (
+    ReporteListSerializer, ReporteDetailSerializer, ReporteCreateSerializer,
+    AsignarReporteSerializer, ResolverReporteSerializer,
+    AreaSerializer, TipoIncidenteSerializer, CausaRaizSerializer,
+    ArchivoAdjuntoSerializer, NotificacionSerializer,
+)
 
 
+# ── Catálogos ──────────────────────────────────────────────
+class AreaListView(generics.ListAPIView):
+    queryset = Area.objects.all()
+    serializer_class = AreaSerializer
+    permission_classes = [permissions.IsAuthenticated]
 
 
+class TipoIncidenteListView(generics.ListAPIView):
+    queryset = TipoIncidente.objects.all()
+    serializer_class = TipoIncidenteSerializer
+    permission_classes = [permissions.IsAuthenticated]
 
 
-def rol_requerido(rol_permitido):
-    def decorator(view_func):
-        def wrapper(request, *args, **kwargs):
-
-            if not request.user.is_authenticated:
-                return redirect("login")
-
-            if request.user.rol != rol_permitido:
-                return redirect("acceso_denegado")
-
-            return view_func(request, *args, **kwargs)
-
-        return wrapper
-    return decorator
+class CausaRaizListView(generics.ListAPIView):
+    queryset = CausaRaiz.objects.all()
+    serializer_class = CausaRaizSerializer
+    permission_classes = [permissions.IsAuthenticated]
 
 
-# OPERADOR
-# DESPUÉS
-from usuarios.models import Usuario  # agregá este import arriba del archivo
+# ── Reportes ───────────────────────────────────────────────
+class ReporteListCreateView(generics.ListCreateAPIView):
+    permission_classes = [permissions.IsAuthenticated]
 
-@login_required
-@rol_requerido("operador")
-def crear_reporte(request):
+    def get_serializer_class(self):
+        if self.request.method == 'POST':
+            return ReporteCreateSerializer
+        return ReporteListSerializer
 
-    if request.method == "POST":
+    def get_queryset(self):
+        user = self.request.user
+        qs = Reporte.objects.select_related('area', 'tipo_incidente', 'reportado_por', 'asignado_a')
 
-        form = ReporteForm(request.POST)
+        if user.rol == 'operador':
+            return qs.filter(reportado_por=user)
+        if user.rol == 'tecnico':
+            return qs.filter(asignado_a=user)
+        if user.rol == 'supervisor':
+            return qs.filter(area=user.area)
+        # manager ve todo
+        return qs.all()
 
-        if form.is_valid():
+    def perform_create(self, serializer):
+        if self.request.user.rol != 'operador':
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Solo los operadores pueden crear reportes.")
 
-            reporte = form.save(commit=False)
+        from usuarios.models import Usuario
+        tecnico = Usuario.objects.filter(
+            rol='tecnico', activo=True, area=self.request.user.area
+        ).first() or Usuario.objects.filter(rol='tecnico', activo=True).first()
 
-            # usuario automático
-            reporte.reportado_por = request.user
-
-            # técnico automático
-            tecnico = Usuario.objects.filter(
-                rol="tecnico",
-                activo=True
-            ).first()
-
-            if tecnico:
-                reporte.asignado_a = tecnico
-
-            reporte.save()
-
-            return redirect(
-                "reporte_detalles",
-                id=reporte.id
-            )
-
-    else:
-        form = ReporteForm()
-
-    return render(
-        request,
-        "crear_reporte.html",
-        {"form": form}
-    )
-
-
+        reporte = serializer.save(
+            reportado_por=self.request.user,
+            asignado_a=tecnico,
+            fecha_asignacion=timezone.now() if tecnico else None,
+        )
+        HistorialReporte.objects.create(
+            reporte=reporte,
+            usuario=self.request.user,
+            accion='creado',
+            comentario='Reporte creado.',
+        )
 
 
-# detalle
-@login_required
-def reporte_detalles(request, id):
-
-    reporte = get_object_or_404(
-        Reporte,
-        id=id
-    )
-
-    context = {
-        "reporte": reporte,
-
-        "titulo": reporte.titulo,
-        "area": reporte.area.nombre if reporte.area else "",
-        "tipo_incidente": reporte.get_tipo_incidente_display(),
-        "otro_tipo": reporte.otro_tipo,
-        "prioridad": reporte.get_prioridad_display(),
-        "turno": reporte.get_turno_display(),
-        "sector_ubicacion": reporte.sector_ubicacion,
-        "descripcion": reporte.descripcion,
-        "estado": reporte.get_estado_display(),
-
-        "reportado_por": reporte.reportado_por,
-        "tecnico": reporte.asignado_a,
-
-        "fecha_creacion": reporte.fecha_creacion,
-    }
-
-    return render(
-        request,
-        "reporte_detalles.html",
-        context
-    )
-
-    
-# SUPERVISOR
-@login_required
-@rol_requerido("supervisor")
-def supervision(request):
-    return render(request, "supervision.html")
+class ReporteDetailView(generics.RetrieveAPIView):
+    queryset = Reporte.objects.select_related(
+        'area', 'tipo_incidente', 'causa_raiz', 'reportado_por', 'asignado_a'
+    ).prefetch_related('historial', 'archivos')
+    serializer_class = ReporteDetailSerializer
+    permission_classes = [permissions.IsAuthenticated]
 
 
-# TÉCNICO
-@login_required
-@rol_requerido("tecnico")
-def resolver(request):
+class AsignarReporteView(APIView):
+    permission_classes = [permissions.IsAuthenticated, EsSupervisorOManager]
 
-    reporte = Reporte.objects.filter(
-        asignado_a=request.user,
-        estado="abierto"
-    ).first()
+    def patch(self, request, pk):
+        reporte = Reporte.objects.get(pk=pk)
+        serializer = AsignarReporteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
 
-    return render(request, "resolver.html", {
-        "reporte": reporte
-    })
+        tecnico = serializer.validated_data['asignado_a']
+        reporte.asignado_a = tecnico
+        reporte.estado = 'en_proceso'
+        reporte.fecha_asignacion = timezone.now()
+        reporte.save()
+
+        HistorialReporte.objects.create(
+            reporte=reporte,
+            usuario=request.user,
+            accion='asignado',
+            comentario=f'Asignado a {tecnico.nombre}.',
+        )
+        return Response(ReporteDetailSerializer(reporte).data)
 
 
-# MANAGER
-@login_required
-@rol_requerido("manager")
-def dashboard(request):
-    return render(request, "dashboard.html")
+class ResolverReporteView(APIView):
+    permission_classes = [permissions.IsAuthenticated, EsTecnico]
 
-@login_required
-@rol_requerido("tecnico")
-def cerrar_reporte(request, id):
+    def patch(self, request, pk):
+        reporte = Reporte.objects.get(pk=pk, asignado_a=request.user)
+        serializer = ResolverReporteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
 
-    reporte = get_object_or_404(
-        Reporte,
-        id=id,
-        asignado_a=request.user
-    )
+        reporte.solucion = serializer.validated_data['solucion']
+        reporte.estado = 'cerrado'
+        reporte.fecha_resolucion = timezone.now()
+        reporte.tiempo_resolucion = reporte.fecha_resolucion - reporte.fecha_reporte
+        if serializer.validated_data.get('causa_raiz'):
+            reporte.causa_raiz = serializer.validated_data['causa_raiz']
+        reporte.save()
 
-    reporte.estado = "cerrado"
-    reporte.save()
+        HistorialReporte.objects.create(
+            reporte=reporte,
+            usuario=request.user,
+            accion='cerrado',
+            comentario=serializer.validated_data['solucion'],
+        )
+        return Response(ReporteDetailSerializer(reporte).data)
 
-    return redirect("resolver")
+
+class SubirArchivoView(generics.CreateAPIView):
+    serializer_class = ArchivoAdjuntoSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def perform_create(self, serializer):
+        reporte = Reporte.objects.get(pk=self.kwargs['pk'])
+        serializer.save(reporte=reporte)
+
+
+class DashboardView(APIView):
+    permission_classes = [permissions.IsAuthenticated, EsManager]
+
+    def get(self, request):
+        from django.db.models import Count, Avg
+        total = Reporte.objects.count()
+        por_estado = Reporte.objects.values('estado').annotate(cantidad=Count('id'))
+        por_area = Reporte.objects.values('area__nombre').annotate(cantidad=Count('id'))
+        por_tipo = Reporte.objects.values('tipo_incidente__nombre').annotate(cantidad=Count('id'))
+        causas_frecuentes = Reporte.objects.filter(
+            causa_raiz__isnull=False
+        ).values('causa_raiz__nombre').annotate(cantidad=Count('id')).order_by('-cantidad')[:5]
+
+        return Response({
+            'total_reportes': total,
+            'por_estado': list(por_estado),
+            'por_area': list(por_area),
+            'por_tipo': list(por_tipo),
+            'causas_frecuentes': list(causas_frecuentes),
+        })
+
+
+# ── Notificaciones ─────────────────────────────────────────
+class NotificacionListView(generics.ListAPIView):
+    serializer_class = NotificacionSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        return Notificacion.objects.filter(
+            usuario=self.request.user
+        ).order_by('leida', '-fecha')
+
+
+class MarcarNotificacionLeidaView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def patch(self, request, pk):
+        notif = Notificacion.objects.get(pk=pk, usuario=request.user)
+        notif.leida = True
+        notif.save()
+        return Response({'ok': True})
