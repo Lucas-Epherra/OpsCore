@@ -1,15 +1,17 @@
 import Link from "next/link";
 
 import IncidentListClient from "@/components/incidents/IncidentListClient";
-import { incidents } from "@/data/incidents";
+import { getIncidents } from "@/lib/api";
 
 /**
  * Página de listado de incidentes.
  *
  * Mantiene la estructura principal como Server Component y delega el listado
- * a un Client Component para poder sincronizar incidentes mock + localStorage.
+ * a un Client Component para poder sincronizar datos temporales del navegador.
  */
-export default function IncidentsPage() {
+export default async function IncidentsPage() {
+  const incidents = await getIncidents();
+
   return (
     <section className="min-h-full bg-slate-50 px-5 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">

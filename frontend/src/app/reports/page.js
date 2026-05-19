@@ -1,5 +1,5 @@
 import ReportsClient from "@/components/reports/ReportsClient";
-import { incidents } from "@/data/incidents";
+import { getIncidents } from "@/lib/api";
 
 /**
  * Página inicial de reportes.
@@ -7,12 +7,12 @@ import { incidents } from "@/data/incidents";
  * Esta pantalla apunta a mostrar análisis operativo:
  * prioridades, tipos de incidentes, áreas afectadas y tasa de cierre.
  *
- * Importante:
- * La página sigue siendo Server Component.
- * La lógica que necesita localStorage vive en ReportsClient porque localStorage
- * solo existe en el navegador.
+ * La lectura inicial pasa por lib/api.js para evitar que la página dependa
+ * directamente de mock data.
  */
-export default function ReportsPage() {
+export default async function ReportsPage() {
+  const incidents = await getIncidents();
+
   return (
     <main className="app-page">
       <section className="page-container">
@@ -27,13 +27,6 @@ export default function ReportsPage() {
           </p>
         </header>
 
-        {/*
-          ReportsClient recibe la mock data base y luego, del lado cliente,
-          la combina con los cambios guardados en localStorage.
-
-          Esto permite que los reportes reflejen asignaciones y cierres hechos
-          desde la página de detalle sin modificar la mock data original.
-        */}
         <ReportsClient initialIncidents={incidents} />
       </section>
     </main>

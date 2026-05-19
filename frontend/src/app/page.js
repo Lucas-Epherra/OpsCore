@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { incidents } from "@/data/incidents";
+
+import { getIncidents } from "@/lib/api";
 
 /**
  * Home / Landing operativa de OpsCore.
@@ -17,15 +18,31 @@ const STATUS = {
   CLOSED: "Cerrado",
 };
 
-function countIncidentsByStatus(status) {
+const statusStyles = {
+  [STATUS.OPEN]: "border-red-200 bg-red-50 text-red-800",
+  [STATUS.IN_PROGRESS]: "border-amber-200 bg-amber-50 text-amber-900",
+  [STATUS.CLOSED]: "border-emerald-200 bg-emerald-50 text-emerald-900",
+};
+
+/**
+ * Cuenta incidentes por estado.
+ */
+function countIncidentsByStatus(incidents, status) {
   return incidents.filter((incident) => incident.status === status).length;
 }
 
+/**
+ * Convierte una fecha a timestamp seguro para ordenamiento.
+ */
 function getTime(dateValue) {
   const date = new Date(dateValue);
+
   return Number.isNaN(date.getTime()) ? 0 : date.getTime();
 }
 
+/**
+ * Formatea una fecha ISO para la UI.
+ */
 function formatDate(dateValue) {
   if (!dateValue) return "Sin fecha";
 
@@ -40,39 +57,34 @@ function formatDate(dateValue) {
   return `${day}/${month}/${year}`;
 }
 
-const summaryCards = [
-  {
-    label: "Incidentes abiertos",
-    value: countIncidentsByStatus(STATUS.OPEN),
-    description: "Casos pendientes de revisión o asignación.",
-  },
-  {
-    label: "En proceso",
-    value: countIncidentsByStatus(STATUS.IN_PROGRESS),
-    description: "Incidentes asignados y actualmente en seguimiento.",
-  },
-  {
-    label: "Resueltos",
-    value: countIncidentsByStatus(STATUS.CLOSED),
-    description: "Casos cerrados dentro del flujo operativo.",
-  },
-];
+export default async function HomePage() {
+  const incidents = await getIncidents();
 
-const statusStyles = {
-  [STATUS.OPEN]: "border-red-200 bg-red-50 text-red-800",
-  [STATUS.IN_PROGRESS]: "border-amber-200 bg-amber-50 text-amber-900",
-  [STATUS.CLOSED]: "border-emerald-200 bg-emerald-50 text-emerald-900",
-};
+  const summaryCards = [
+    {
+      label: "Incidentes abiertos",
+      value: countIncidentsByStatus(incidents, STATUS.OPEN),
+      description: "Casos pendientes de revisión o asignación.",
+    },
+    {
+      label: "En proceso",
+      value: countIncidentsByStatus(incidents, STATUS.IN_PROGRESS),
+      description: "Incidentes asignados y actualmente en seguimiento.",
+    },
+    {
+      label: "Resueltos",
+      value: countIncidentsByStatus(incidents, STATUS.CLOSED),
+      description: "Casos cerrados dentro del flujo operativo.",
+    },
+  ];
 
-const latestIncidents = [...incidents]
-  .sort((a, b) => getTime(b.createdAt) - getTime(a.createdAt))
-  .slice(0, 5);
+  const latestIncidents = [...incidents]
+    .sort((a, b) => getTime(b.createdAt) - getTime(a.createdAt))
+    .slice(0, 5);
 
-export default function HomePage() {
   return (
     <section className="min-h-full bg-slate-50 px-5 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
-        {/* Hero principal */}
         <section className="overflow-hidden rounded-4xl border border-slate-200 bg-white shadow-sm">
           <div className="grid gap-8 p-6 sm:p-8 lg:grid-cols-[1.35fr_0.65fr] lg:p-12">
             <div className="max-w-4xl">
@@ -91,7 +103,6 @@ export default function HomePage() {
                 pensada para entornos industriales.
               </p>
 
-              {/* CTAs: una acción principal y una secundaria */}
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
                 <Link
                   href="/incidents/new"
@@ -109,7 +120,6 @@ export default function HomePage() {
               </div>
             </div>
 
-            {/* Panel lateral informativo con contraste reforzado */}
             <aside className="rounded-3xl border border-slate-200 bg-slate-50 p-5">
               <p className="text-sm font-black uppercase tracking-[0.18em] text-slate-700">
                 Estado del MVP
@@ -124,8 +134,8 @@ export default function HomePage() {
                 </div>
 
                 <p className="mt-3 text-sm font-semibold leading-6 text-slate-800">
-                  Flujo visual preparado para demo, navegación interna,
-                  registro de incidentes y seguimiento inicial.
+                  Flujo visual preparado para demo, navegación interna, registro
+                  de incidentes y seguimiento inicial.
                 </p>
               </div>
 
@@ -144,7 +154,6 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* Métricas rápidas */}
         <section className="mt-6 grid gap-4 md:grid-cols-3">
           {summaryCards.map((card) => (
             <article
@@ -166,7 +175,6 @@ export default function HomePage() {
           ))}
         </section>
 
-        {/* Actividad reciente */}
         <section className="mt-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
