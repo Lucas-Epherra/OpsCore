@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { getAllMergedIncidents, INCIDENT_STATUS } from "@/lib/incidentStorage";
+import { getIncidents } from "@/lib/api";
+import { INCIDENT_STATUS } from "@/lib/incidentStorage";
 
 /**
  * Reportes cliente para análisis operativo.
@@ -10,41 +11,39 @@ import { getAllMergedIncidents, INCIDENT_STATUS } from "@/lib/incidentStorage";
  * Esta capa existe porque los cambios locales de incidentes se guardan
  * temporalmente en localStorage mientras no tenemos backend.
  *
- * Cuando Django esté integrado, estos cálculos podrán venir desde la API
- * o desde endpoints específicos de analítica.
+ * La lectura queda delegada en lib/api.js. Cuando Django esté integrado,
+ * estos cálculos podrán venir desde la API o desde endpoints específicos
+ * de analítica.
  */
 export default function ReportsClient({ initialIncidents }) {
   const [displayedIncidents, setDisplayedIncidents] =
     useState(initialIncidents);
 
   /**
-   * Combina la mock data original con los cambios guardados localmente.
+   * Sincroniza los incidentes mediante la capa temporal de API.
    */
-  const syncLocalIncidentState = useCallback(() => {
-    const mergedIncidents = getAllMergedIncidents(initialIncidents);
+  const syncIncidentState = useCallback(async () => {
+    const incidents = await getIncidents();
 
-    setDisplayedIncidents(mergedIncidents);
-  }, [initialIncidents]);
+    setDisplayedIncidents(incidents);
+  }, []);
 
   /**
    * Sincroniza los reportes al cargar la pantalla y cuando hay cambios.
    */
   useEffect(() => {
-    syncLocalIncidentState();
+    syncIncidentState();
 
-    window.addEventListener("opscore-incident-updated", syncLocalIncidentState);
-    window.addEventListener("storage", syncLocalIncidentState);
-    window.addEventListener("focus", syncLocalIncidentState);
+    window.addEventListener("opscore-incident-updated", syncIncidentState);
+    window.addEventListener("storage", syncIncidentState);
+    window.addEventListener("focus", syncIncidentState);
 
     return () => {
-      window.removeEventListener(
-        "opscore-incident-updated",
-        syncLocalIncidentState,
-      );
-      window.removeEventListener("storage", syncLocalIncidentState);
-      window.removeEventListener("focus", syncLocalIncidentState);
+      window.removeEventListener("opscore-incident-updated", syncIncidentState);
+      window.removeEventListener("storage", syncIncidentState);
+      window.removeEventListener("focus", syncIncidentState);
     };
-  }, [syncLocalIncidentState]);
+  }, [syncIncidentState]);
 
   /**
    * Calculamos métricas derivadas desde la lista ya sincronizada.
