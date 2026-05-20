@@ -8,48 +8,32 @@ import CloseIncidentForm from "@/components/incidents/CloseIncidentForm";
 import StatusBadge from "@/components/incidents/StatusBadge";
 import { getIncidents } from "@/lib/api";
 import { formatDate } from "@/utils/formatDate";
-import DemoRoleBadge from "@/components/demo/DemoRoleBadge";
-import DemoRoleGate from "@/components/demo/DemoRoleGate";
-import { DEMO_PERMISSIONS } from "@/constants/demoRoles";
 
 /**
  * Detalle cliente de un incidente.
  *
- * Este componente existe porque los incidentes creados localmente viven en
- * localStorage, y localStorage solo está disponible en el navegador.
- *
- * La página dinámica /incidents/[id] puede recibir el id desde el servidor,
- * pero la búsqueda completa del incidente debe hacerse del lado cliente para
- * soportar tanto:
- *
- * - incidentes mockeados,
- * - incidentes creados localmente desde /incidents/new,
- * - cambios locales de asignación, estado y resolución.
- *
- * La lectura queda delegada en lib/api.js para mantener una única capa de datos.
+ * Este componente busca el incidente desde la capa de datos del frontend.
+ * La UI no depende directamente de mock data, localStorage ni Django.
  */
-export default function IncidentDetailClient({ incidentId, initialIncidents }) {
+export default function IncidentDetailClient({ incidentId }) {
   const [incident, setIncident] = useState(null);
   const [hasLoaded, setHasLoaded] = useState(false);
 
   /**
-   * Busca el incidente mediante la capa temporal de API.
+   * Busca el incidente mediante la capa de API del frontend.
    */
   const syncIncidentState = useCallback(async () => {
     const incidents = await getIncidents();
-    const selectedIncident = incidents.find((item) => item.id === incidentId);
+    const selectedIncident = incidents.find(
+      (item) => String(item.id) === String(incidentId),
+    );
 
     setIncident(selectedIncident || null);
     setHasLoaded(true);
   }, [incidentId]);
 
   /**
-   * Sincronizamos al montar el componente y cuando cambian los datos locales.
-   *
-   * Escuchamos:
-   * - evento interno cuando se crea/asigna/cierra un incidente,
-   * - cambios de localStorage desde otra pestaña,
-   * - foco de ventana al volver al detalle.
+   * Sincroniza el detalle al montar el componente y cuando hay cambios.
    */
   useEffect(() => {
     syncIncidentState();
@@ -87,8 +71,7 @@ export default function IncidentDetailClient({ incidentId, initialIncidents }) {
 
           <p className="mt-2 text-sm leading-6 text-(--text-muted)">
             No existe un incidente con el identificador solicitado. Puede haber
-            sido eliminado del almacenamiento local o no estar disponible en la
-            data temporal.
+            sido eliminado o no estar disponible en la capa de datos actual.
           </p>
         </article>
       </section>
@@ -97,7 +80,6 @@ export default function IncidentDetailClient({ incidentId, initialIncidents }) {
 
   return (
     <section className="page-container space-y-8">
-      <DemoRoleBadge />
       <Link href="/incidents" className="btn-secondary w-fit">
         ← Volver a incidentes
       </Link>
@@ -148,16 +130,16 @@ export default function IncidentDetailClient({ incidentId, initialIncidents }) {
           <DetailItem
             label="Fecha de resolución"
             value={
-              incident.resolvedAt
-                ? formatDate(incident.resolvedAt)
-                : "Pendiente"
+              incident.resolvedAt ? formatDate(incident.resolvedAt) : "Pendiente"
             }
           />
         </div>
 
         {incident.status === "Cerrado" ? (
           <div className="mt-8 rounded-md border border-[rgba(45,106,79,0.28)] bg-[rgba(45,106,79,0.08)] p-5">
-            <p className="font-bold text-(--status-resolved)">Resolución</p>
+            <p className="font-bold text-(--status-resolved)">
+              Resolución
+            </p>
 
             <p className="mt-2 text-sm leading-6 text-(--text-secondary)">
               {incident.resolutionNote ||
@@ -167,21 +149,17 @@ export default function IncidentDetailClient({ incidentId, initialIncidents }) {
         ) : null}
       </article>
 
-      <DemoRoleGate permission={DEMO_PERMISSIONS.ASSIGN_INCIDENT}>
-        <AssignTechnicianForm
-          incidentId={incident.id}
-          currentAssignedTo={incident.assignedTo}
-          currentStatus={incident.status}
-        />
-      </DemoRoleGate>
+      <AssignTechnicianForm
+        incidentId={incident.id}
+        currentAssignedTo={incident.assignedTo}
+        currentStatus={incident.status}
+      />
 
-      <DemoRoleGate permission={DEMO_PERMISSIONS.CLOSE_INCIDENT}>
-        <CloseIncidentForm
-          incidentId={incident.id}
-          currentStatus={incident.status}
-          currentResolvedAt={incident.resolvedAt}
-        />
-      </DemoRoleGate>
+      <CloseIncidentForm
+        incidentId={incident.id}
+        currentStatus={incident.status}
+        currentResolvedAt={incident.resolvedAt}
+      />
     </section>
   );
 }

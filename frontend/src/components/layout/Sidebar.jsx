@@ -3,6 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import AuthSessionBadge from "@/components/auth/AuthSessionBadge";
+import LogoutButton from "@/components/auth/LogoutButton";
+import { useAuthSession } from "@/hooks/useAuthSession";
+
 /**
  * Navegación principal del MVP.
  *
@@ -76,42 +80,57 @@ function isNavItemActive(pathname, href) {
   return normalizedPathname === href;
 }
 
+/**
+ * Sidebar principal de OpsCore.
+ *
+ * Muestra navegación, estado del MVP y, cuando existe sesión real,
+ * información del usuario autenticado junto con la acción de logout.
+ */
 export default function Sidebar() {
   const pathname = usePathname();
+  const authSession = useAuthSession();
+  const hasActiveSession = Boolean(authSession?.user);
 
   return (
-    <aside className="hidden w-72 shrink-0 border-r border-[var(--border-muted)] bg-[var(--surface)] px-4 py-5 md:block">
+    <aside className="hidden w-72 shrink-0 border-r border-(--border-muted) bg-(--surface) py-5 md:block">
       <div className="sticky top-5">
         {/* Brand / Producto */}
-        <div className="rounded-[var(--radius-md)] border border-[var(--border-muted)] bg-[var(--surface-elevated)] p-4 shadow-[var(--shadow-card)]">
+        <div className="rounded-md border border-(--border-muted) bg-(--surface-elevated) p-4 shadow-(--shadow-card)">
           <div className="flex items-center gap-3">
-            <div className="flex size-10 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--brand-primary)] bg-[var(--brand-primary)] text-sm font-black text-white">
+            <div className="flex size-10 items-center justify-center rounded-sm border border-(--brand-primary) bg-(--brand-primary) text-sm font-black text-white">
               OC
             </div>
 
             <div>
-              <p className="text-sm font-black tracking-tight text-[var(--text-primary)]">
+              <p className="text-sm font-black tracking-tight text-(--text-primary)">
                 OpsCore
               </p>
 
-              <p className="mt-0.5 text-xs font-medium text-[var(--text-muted)]">
+              <p className="mt-0.5 text-xs font-medium text-(--text-muted)">
                 Incident Management
               </p>
             </div>
           </div>
 
-          <div className="mt-4 flex items-center gap-2 rounded-[var(--radius-sm)] border border-[var(--border-muted)] bg-[var(--surface-soft)] px-3 py-2">
-            <span className="size-2 rounded-sm bg-[var(--status-resolved)]" />
+          <div className="mt-4 flex items-center gap-2 rounded-sm border border-(--border-muted) bg-(--surface-soft) px-3 py-2">
+            <span className="size-2 rounded-sm bg-(--status-resolved)" />
 
-            <span className="text-xs font-bold text-[var(--text-secondary)]">
+            <span className="text-xs font-bold text-(--text-secondary)">
               MVP operativo
             </span>
           </div>
+
+          {hasActiveSession ? (
+            <div className="mt-4 space-y-3">
+              <AuthSessionBadge />
+              <LogoutButton />
+            </div>
+          ) : null}
         </div>
 
         {/* Navegación */}
         <div className="mt-6">
-          <p className="px-2 text-[0.68rem] font-black uppercase tracking-[0.2em] text-[var(--text-muted)]">
+          <p className="px-2 text-[0.68rem] font-black uppercase tracking-[0.2em] text-(--text-muted)">
             Navegación
           </p>
 
@@ -132,10 +151,10 @@ export default function Sidebar() {
                   key={item.href}
                   href={item.href}
                   aria-current={isActive ? "page" : undefined}
-                  className={`group relative block overflow-hidden rounded-[var(--radius-sm)] border px-3.5 py-3 transition duration-150 ${
+                  className={`group relative block overflow-hidden rounded-sm border px-3.5 py-3 transition duration-150 ${
                     isActive
-                      ? `${activeBorderColor} bg-[var(--surface-muted)] text-[var(--text-primary)]`
-                      : "border-transparent text-[var(--text-secondary)] hover:border-[var(--border-muted)] hover:bg-[var(--surface-soft)] hover:text-[var(--text-primary)]"
+                      ? `${activeBorderColor} bg-(--surface-muted) text-(--text-primary)`
+                      : "border-transparent text-(--text-secondary) hover:border-(--border-muted) hover:bg-(--surface-soft) hover:text-(--text-primary)"
                   }`}
                 >
                   {isActive && (
@@ -153,8 +172,8 @@ export default function Sidebar() {
                       <span
                         className={`mt-1 block text-xs leading-5 ${
                           isActive
-                            ? "text-[var(--text-secondary)]"
-                            : "text-[var(--text-muted)] group-hover:text-[var(--text-secondary)]"
+                            ? "text-(--text-secondary)"
+                            : "text-(--text-muted) group-hover:text-(--text-secondary)"
                         }`}
                       >
                         {item.description}
@@ -162,12 +181,12 @@ export default function Sidebar() {
                     </div>
 
                     <span
-                      className={`rounded-[var(--radius-xs)] border px-2 py-1 text-[0.62rem] font-black uppercase tracking-wide ${
+                      className={`rounded-xs border px-2 py-1 text-[0.62rem] font-black uppercase tracking-wide ${
                         isActive
                           ? item.isAction
                             ? "border-[rgba(232,93,4,0.28)] bg-[rgba(232,93,4,0.1)] text-[#a04003]"
                             : "border-[rgba(65,90,119,0.28)] bg-[rgba(65,90,119,0.1)] text-[#263d5c]"
-                          : "border-[var(--border-muted)] bg-[var(--surface-soft)] text-[var(--text-muted)]"
+                          : "border-(--border-muted) bg-(--surface-soft) text-(--text-muted)"
                       }`}
                     >
                       {item.tag}
@@ -180,44 +199,47 @@ export default function Sidebar() {
         </div>
 
         {/* Bloque contextual del sprint */}
-        <div className="mt-7 rounded-[var(--radius-md)] border border-[var(--border-muted)] bg-[var(--surface-elevated)] p-4 shadow-[var(--shadow-card)]">
+        <div className="mt-7 rounded-md border border-(--border-muted) bg-(--surface-elevated) p-4 shadow-(--shadow-card)">
           <div className="flex items-center justify-between gap-3">
-            <p className="text-sm font-black text-[var(--text-primary)]">
+            <p className="text-sm font-black text-(--text-primary)">
               Sprint 1
             </p>
 
-            <span className="rounded-[var(--radius-xs)] border border-[rgba(65,90,119,0.28)] bg-[rgba(65,90,119,0.1)] px-2.5 py-1 text-[0.65rem] font-black uppercase tracking-wide text-[#263d5c]">
+            <span className="rounded-xs border border-[rgba(65,90,119,0.28)] bg-[rgba(65,90,119,0.1)] px-2.5 py-1 text-[0.65rem] font-black uppercase tracking-wide text-[#263d5c]">
               Frontend
             </span>
           </div>
 
-          <p className="mt-3 text-sm leading-6 text-[var(--text-muted)]">
-            Base visual, rutas principales, componentes compartidos y datos
-            simulados para validar el flujo del MVP.
+          <p className="mt-3 text-sm leading-6 text-(--text-muted)">
+            Base visual, rutas principales, componentes compartidos y conexión
+            inicial con autenticación real del backend.
           </p>
 
           <div className="mt-4 grid grid-cols-3 gap-2">
-            <div className="rounded-[var(--radius-sm)] border border-[var(--border-muted)] bg-[var(--surface-soft)] p-2 text-center">
-              <p className="text-sm font-black text-[var(--text-primary)]">4</p>
-              <p className="mt-1 text-[0.62rem] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+            <div className="rounded-sm border border-(--border-muted) bg-(--surface-soft) p-2 text-center">
+              <p className="text-sm font-black text-(--text-primary)">4</p>
+
+              <p className="mt-1 text-[0.62rem] font-bold uppercase tracking-wide text-(--text-muted)">
                 Vistas
               </p>
             </div>
 
-            <div className="rounded-[var(--radius-sm)] border border-[var(--border-muted)] bg-[var(--surface-soft)] p-2 text-center">
-              <p className="text-sm font-black text-[var(--text-primary)]">
-                Mock
+            <div className="rounded-sm border border-(--border-muted) bg-(--surface-soft) p-2 text-center">
+              <p className="text-sm font-black text-(--text-primary)">
+                API
               </p>
-              <p className="mt-1 text-[0.62rem] font-bold uppercase tracking-wide text-[var(--text-muted)]">
-                Data
+
+              <p className="mt-1 text-[0.62rem] font-bold uppercase tracking-wide text-(--text-muted)">
+                Auth
               </p>
             </div>
 
-            <div className="rounded-[var(--radius-sm)] border border-[var(--border-muted)] bg-[var(--surface-soft)] p-2 text-center">
-              <p className="text-sm font-black text-[var(--text-primary)]">
+            <div className="rounded-sm border border-(--border-muted) bg-(--surface-soft) p-2 text-center">
+              <p className="text-sm font-black text-(--text-primary)">
                 QA
               </p>
-              <p className="mt-1 text-[0.62rem] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+
+              <p className="mt-1 text-[0.62rem] font-bold uppercase tracking-wide text-(--text-muted)">
                 Ready
               </p>
             </div>
