@@ -6,30 +6,39 @@ import { useCallback, useEffect, useState } from "react";
 import AssignTechnicianForm from "@/components/incidents/AssignTechnicianForm";
 import CloseIncidentForm from "@/components/incidents/CloseIncidentForm";
 import StatusBadge from "@/components/incidents/StatusBadge";
-import { getIncidents } from "@/lib/api";
+import { getIncidentById } from "@/lib/api";
 import { formatDate } from "@/utils/formatDate";
 
 /**
  * Detalle cliente de un incidente.
  *
- * Este componente busca el incidente desde la capa de datos del frontend.
- * La UI no depende directamente de mock data, localStorage ni Django.
+ * Lee el detalle desde `lib/api.js`, manteniendo la UI desacoplada del origen
+ * de datos real. Actualmente Django expone el detalle como:
+ * GET /api/reportes/:id/
  */
 export default function IncidentDetailClient({ incidentId }) {
   const [incident, setIncident] = useState(null);
   const [hasLoaded, setHasLoaded] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   /**
-   * Busca el incidente mediante la capa de API del frontend.
+   * Busca el incidente por ID mediante la capa de API del frontend.
    */
   const syncIncidentState = useCallback(async () => {
-    const incidents = await getIncidents();
-    const selectedIncident = incidents.find(
-      (item) => String(item.id) === String(incidentId),
-    );
+    setErrorMessage("");
 
-    setIncident(selectedIncident || null);
-    setHasLoaded(true);
+    try {
+      const selectedIncident = await getIncidentById(incidentId);
+
+      setIncident(selectedIncident || null);
+    } catch (error) {
+      setErrorMessage(
+        error?.message || "No se pudo cargar el detalle del incidente.",
+      );
+      setIncident(null);
+    } finally {
+      setHasLoaded(true);
+    }
   }, [incidentId]);
 
   /**
@@ -57,6 +66,26 @@ export default function IncidentDetailClient({ incidentId }) {
     );
   }
 
+  if (errorMessage) {
+    return (
+      <section className="page-container space-y-6">
+        <Link href="/incidents" className="btn-secondary w-fit">
+          ← Volver a incidentes
+        </Link>
+
+        <article className="rounded-md border border-[rgba(176,42,55,0.3)] bg-[rgba(176,42,55,0.08)] p-6">
+          <h1 className="text-2xl font-bold text-(--text-primary)">
+            Error al cargar incidente
+          </h1>
+
+          <p className="mt-2 text-sm leading-6 text-(--text-muted)">
+            {errorMessage}
+          </p>
+        </article>
+      </section>
+    );
+  }
+
   if (!incident) {
     return (
       <section className="page-container space-y-6">
@@ -70,8 +99,8 @@ export default function IncidentDetailClient({ incidentId }) {
           </h1>
 
           <p className="mt-2 text-sm leading-6 text-(--text-muted)">
-            No existe un incidente con el identificador solicitado. Puede haber
-            sido eliminado o no estar disponible en la capa de datos actual.
+            No existe un incidente con el identificador solicitado o no está
+            disponible en la capa de datos actual.
           </p>
         </article>
       </section>
@@ -166,10 +195,6 @@ export default function IncidentDetailClient({ incidentId }) {
 
 /**
  * Componente auxiliar para mostrar pares label/value.
- *
- * Lo mantenemos dentro del archivo porque solo se usa en esta pantalla.
- * Si se reutiliza en otras vistas, conviene moverlo a:
- * src/components/ui/DetailItem.jsx
  */
 function DetailItem({ label, value }) {
   return (

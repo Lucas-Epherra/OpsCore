@@ -8,49 +8,65 @@ import { getIncidents } from "@/lib/api";
 /**
  * Listado client-side de incidentes.
  *
- * Esta capa existe porque los cambios locales del MVP se guardan en localStorage,
- * y localStorage solo está disponible en el navegador.
- *
- * La lectura queda delegada en lib/api.js para evitar que el componente dependa
- * directamente de mock data o utilidades de persistencia local.
+ * Lee incidentes desde la capa `lib/api.js`, que puede resolver datos desde
+ * mock data o desde Django según exista sesión/token disponible.
  */
 export default function IncidentListClient({ initialIncidents }) {
   const [visibleIncidents, setVisibleIncidents] = useState(initialIncidents);
+  const [isLoading, setIsLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   /**
-   * Sincroniza el listado con la capa temporal de datos.
-   *
-   * En el estado actual del MVP, getIncidents combina:
-   * - mock data base,
-   * - incidentes creados localmente,
-   * - actualizaciones guardadas en localStorage.
+   * Sincroniza el listado con la capa de datos del frontend.
    */
-  const syncIncidentChanges = useCallback(async () => {
-    const mergedIncidents = await getIncidents();
+  const syncIncidents = useCallback(async () => {
+    setIsLoading(true);
+    setErrorMessage("");
 
-    setVisibleIncidents(mergedIncidents);
+    try {
+      const incidents = await getIncidents();
+
+      setVisibleIncidents(incidents);
+    } catch (error) {
+      setErrorMessage(
+        error?.message || "No se pudieron cargar los incidentes.",
+      );
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
 
   useEffect(() => {
-    syncIncidentChanges();
+    syncIncidents();
 
-    function handleIncidentUpdated() {
-      syncIncidentChanges();
-    }
-
-    window.addEventListener("opscore-incident-updated", handleIncidentUpdated);
-    window.addEventListener("storage", handleIncidentUpdated);
-    window.addEventListener("focus", handleIncidentUpdated);
+    window.addEventListener("opscore-incident-updated", syncIncidents);
+    window.addEventListener("storage", syncIncidents);
+    window.addEventListener("focus", syncIncidents);
 
     return () => {
-      window.removeEventListener(
-        "opscore-incident-updated",
-        handleIncidentUpdated,
-      );
-      window.removeEventListener("storage", handleIncidentUpdated);
-      window.removeEventListener("focus", handleIncidentUpdated);
+      window.removeEventListener("opscore-incident-updated", syncIncidents);
+      window.removeEventListener("storage", syncIncidents);
+      window.removeEventListener("focus", syncIncidents);
     };
-  }, [syncIncidentChanges]);
+  }, [syncIncidents]);
+
+  if (isLoading) {
+    return (
+      <section className="empty-state mt-8">
+        <p className="text-sm">Cargando incidentes...</p>
+      </section>
+    );
+  }
+
+  if (errorMessage) {
+    return (
+      <section className="mt-8 rounded-md border border-[rgba(176,42,55,0.28)] bg-[rgba(176,42,55,0.08)] p-5">
+        <p className="text-sm font-bold text-(--status-critical)">
+          {errorMessage}
+        </p>
+      </section>
+    );
+  }
 
   if (visibleIncidents.length === 0) {
     return (
