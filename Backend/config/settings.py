@@ -8,6 +8,7 @@ SECRET_KEY = config('SECRET_KEY')
 DEBUG = config('DEBUG', default=True, cast=bool)
 ALLOWED_HOSTS = [
     ".onrender.com",
+    "s04-26-equipo-19-web-app-development.onrender.com",
     "localhost",
     "127.0.0.1",
     ".app.github.dev",
@@ -62,6 +63,7 @@ CORS_ALLOWED_ORIGINS = [
     "http://localhost:5173",  # Vite
     "http://localhost:3000",  # crear el react React 
     "https://<url-del-frontend>.vercel.app", # el url del frontend 
+    "https://s04-26-equipo-19-web-app-development-dyo6u8m9p.vercel.app",
 ]
 
 
@@ -137,3 +139,4 @@ CSRF_TRUSTED_ORIGINS = [
 
 USE_X_FORWARDED_HOST = True
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+CORS_ALLOW_CREDENTIALS = True
