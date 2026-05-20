@@ -147,25 +147,54 @@ class DashboardView(APIView):
     permission_classes = [permissions.IsAuthenticated, EsManager]
 
     def get(self, request):
-        from django.db.models import Count, Avg
+        from django.db.models import Count
+
+        # Métricas de estado
         total = Reporte.objects.count()
-        por_estado = Reporte.objects.values('estado').annotate(cantidad=Count('id'))
-        por_area = Reporte.objects.values('area__nombre').annotate(cantidad=Count('id'))
-        por_tipo = Reporte.objects.values('tipo_incidente__nombre').annotate(cantidad=Count('id'))
+        abiertos = Reporte.objects.filter(estado='abierto').count()
+        en_proceso = Reporte.objects.filter(estado='en_proceso').count()
+        cerrados = Reporte.objects.filter(estado='cerrado').count()
+
+        # Incidentes recientes (últimos 10)
+        recientes = Reporte.objects.select_related(
+            'area', 'tipo_incidente', 'asignado_a'
+        ).order_by('-fecha_reporte')[:10]
+
+        recientes_data = [
+            {
+                'id': r.id,
+                'titulo': r.titulo,
+                'descripcion': r.descripcion,
+                'estado': r.estado,
+                'area': r.area.nombre if r.area else None,
+                'tipo': r.tipo_incidente.nombre if r.tipo_incidente else None,
+                'prioridad': r.prioridad,
+                'responsable': r.asignado_a.nombre if r.asignado_a else 'Sin asignar',
+                'fecha_reporte': r.fecha_reporte,
+            }
+            for r in recientes
+        ]
+
+        # Causas raíz frecuentes
         causas_frecuentes = Reporte.objects.filter(
             causa_raiz__isnull=False
-        ).values('causa_raiz__nombre').annotate(cantidad=Count('id')).order_by('-cantidad')[:5]
+        ).values('causa_raiz__nombre').annotate(
+            cantidad=Count('id')
+        ).order_by('-cantidad')[:5]
 
         return Response({
-            'total_reportes': total,
-            'por_estado': list(por_estado),
-            'por_area': list(por_area),
-            'por_tipo': list(por_tipo),
+            'metricas': {
+                'total': total,
+                'abiertos': abiertos,
+                'en_proceso': en_proceso,
+                'cerrados': cerrados,
+            },
+            'incidentes_recientes': recientes_data,
             'causas_frecuentes': list(causas_frecuentes),
         })
 
 
-# ── Notificaciones ─────────────────────────────────────────
+# Notificaciones 
 class NotificacionListView(generics.ListAPIView):
     serializer_class = NotificacionSerializer
     permission_classes = [permissions.IsAuthenticated]
