@@ -60,8 +60,11 @@ SIMPLE_JWT = {
 # permitir el frontend React
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:5173",  # Vite
-    "http://localhost:3000",  # Create React 
+    "http://localhost:3000",  # crear el react React 
+    "https://<url-del-frontend>.vercel.app", # el url del frontend 
 ]
+
+
 
 
 ROOT_URLCONF = 'config.urls'
@@ -87,11 +90,11 @@ WSGI_APPLICATION = 'config.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'postgres',
-        'USER': 'postgres.mfhbukgqirhmiipkuqps',
-        'PASSWORD': 'laÑema18356',
-        'HOST': 'aws-1-us-east-2.pooler.supabase.com',
-        'PORT': '5432',
+        'NAME': config('DB_NAME'),
+        'USER': config('DB_USER'),
+        'PASSWORD': config('DB_PASSWORD'),
+        'HOST': config('DB_HOST'),
+        'PORT': config('DB_PORT', default='5432'),
         'OPTIONS': {
             'sslmode': 'require',
         },
