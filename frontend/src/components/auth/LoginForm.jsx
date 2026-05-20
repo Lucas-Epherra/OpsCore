@@ -1,7 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
+
+import { loginUser } from "@/lib/authApi";
+import { saveAuthSession } from "@/lib/authStorage";
 
 const initialFormState = {
   email: "",
@@ -10,18 +14,18 @@ const initialFormState = {
 };
 
 /**
- * Formulario visual de login para OpsCore.
+ * Formulario de login conectado a la API real de Django.
  *
- * Esta implementación valida campos en cliente y deja preparada la estructura
- * para conectar el futuro endpoint de autenticación.
- *
- * No crea sesión real, no guarda tokens y no protege rutas porque todavía falta
- * definición backend sobre JWT, cookies, roles y endpoint `/auth/login`.
+ * Hace POST contra `/api/auth/login/`, guarda access/refresh token y usuario
+ * en localStorage, y redirige al dashboard si la autenticación fue exitosa.
  */
 export default function LoginForm() {
+  const router = useRouter();
+
   const [formData, setFormData] = useState(initialFormState);
   const [errors, setErrors] = useState({});
-  const [infoMessage, setInfoMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   /**
    * Actualiza campos controlados del formulario.
@@ -39,11 +43,11 @@ export default function LoginForm() {
       [name]: "",
     }));
 
-    setInfoMessage("");
+    setErrorMessage("");
   }
 
   /**
-   * Valida formato mínimo del formulario antes de simular el envío.
+   * Valida el formulario antes de llamar a la API.
    */
   function validateForm() {
     const newErrors = {};
@@ -62,35 +66,42 @@ export default function LoginForm() {
       newErrors.password = "La contraseña es obligatoria.";
     }
 
-    if (cleanPassword && cleanPassword.length < 6) {
-      newErrors.password = "La contraseña debe tener al menos 6 caracteres.";
-    }
-
     return newErrors;
   }
 
   /**
-   * Simula el envío del formulario sin autenticar realmente.
-   *
-   * La integración real debe esperar el contrato de backend:
-   * POST /auth/login
-   * GET /auth/me
-   * POST /auth/logout
+   * Ejecuta login real contra Django.
    */
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
 
     const validationErrors = validateForm();
 
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
-      setInfoMessage("");
+      setErrorMessage("");
       return;
     }
 
-    setInfoMessage(
-      "Pantalla lista. La autenticación real queda pendiente del endpoint de backend.",
-    );
+    setIsSubmitting(true);
+    setErrorMessage("");
+
+    try {
+      const authSession = await loginUser({
+        email: formData.email.trim(),
+        password: formData.password,
+      });
+
+      saveAuthSession(authSession);
+
+      router.push("/dashboard");
+    } catch (error) {
+      setErrorMessage(
+        error?.message || "No se pudo iniciar sesión. Intentá nuevamente.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -124,15 +135,9 @@ export default function LoginForm() {
       </div>
 
       <div className="form-group">
-        <div className="flex items-center justify-between gap-3">
-          <label htmlFor="password" className="form-label">
-            Contraseña
-          </label>
-
-          <span className="text-xs font-bold uppercase tracking-[0.14em] text-(--text-muted)">
-            Demo UI
-          </span>
-        </div>
+        <label htmlFor="password" className="form-label">
+          Contraseña
+        </label>
 
         <input
           id="password"
@@ -171,22 +176,26 @@ export default function LoginForm() {
         </label>
 
         <span className="text-sm font-medium text-(--text-muted)">
-          Pendiente de backend
+          Auth real conectada
         </span>
       </div>
 
-      {infoMessage ? (
+      {errorMessage ? (
         <div
-          className="rounded-md border border-[rgba(65,90,119,0.24)] bg-[rgba(65,90,119,0.08)] px-4 py-3 text-sm font-bold leading-6 text-[#263d5c]"
-          role="status"
+          className="rounded-md border border-[rgba(176,42,55,0.28)] bg-[rgba(176,42,55,0.08)] px-4 py-3 text-sm font-bold leading-6 text-(--status-critical)"
+          role="alert"
         >
-          {infoMessage}
+          {errorMessage}
         </div>
       ) : null}
 
       <div className="flex flex-col gap-3 sm:flex-row">
-        <button type="submit" className="btn-primary w-full justify-center">
-          Ingresar
+        <button
+          type="submit"
+          disabled={isSubmitting}
+          className="btn-primary w-full justify-center disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {isSubmitting ? "Ingresando..." : "Ingresar"}
         </button>
 
         <Link href="/dashboard" className="btn-secondary w-full justify-center">
