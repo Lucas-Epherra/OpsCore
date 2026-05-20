@@ -62,7 +62,6 @@ SIMPLE_JWT = {
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:5173",  # Vite
     "http://localhost:3000",  # crear el react React 
-    "https://<url-del-frontend>.vercel.app", # el url del frontend 
     "https://s04-26-equipo-19-web-app-development-dyo6u8m9p.vercel.app",
 ]
 
