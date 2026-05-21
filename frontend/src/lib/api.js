@@ -178,8 +178,21 @@ export async function createIncident(incidentData) {
           "No se pudo registrar el incidente. Intentá nuevamente.",
       );
     }
+    const createdIncident = mapReporteToIncident(responseData || {});
 
-    return mapReporteToIncident(responseData);
+    return {
+      ...createdIncident,
+      title: createdIncident.title || incidentData.title,
+      description: createdIncident.description || incidentData.description,
+      area: createdIncident.area || incidentData.area,
+      type:
+        createdIncident.type && createdIncident.type !== "Sin tipo"
+          ? createdIncident.type
+          : incidentData.type || "Sin tipo",
+      priority: createdIncident.priority || incidentData.priority,
+      shift: createdIncident.shift || incidentData.shift,
+      location: createdIncident.location || incidentData.location,
+    };
   } catch (error) {
     if (error instanceof TypeError) {
       throw new Error(CONNECTION_ERROR_MESSAGE);
@@ -419,7 +432,7 @@ function getApiUrl() {
  */
 function mapReporteToIncident(reporte) {
   return {
-    id: reporte.id ? String(reporte.id) : `reporte-${Date.now()}`,
+    id: reporte.id ? String(reporte.id) : "",
     title: reporte.titulo || "Sin título",
     description: reporte.descripcion || "Sin descripción disponible.",
     area: reporte.area_nombre || getFallbackAreaName(reporte.area),

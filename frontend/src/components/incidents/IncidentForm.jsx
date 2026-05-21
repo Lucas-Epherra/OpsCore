@@ -264,7 +264,22 @@ export default function IncidentForm() {
     try {
       const newIncident = await createIncident(incidentPayload);
 
-      setLastSubmittedIncident(newIncident);
+      const submittedIncident = {
+        ...newIncident,
+        id: newIncident.id || "",
+        title: newIncident.title || incidentPayload.title,
+        description: newIncident.description || incidentPayload.description,
+        area: newIncident.area || incidentPayload.area,
+        type:
+          newIncident.type && newIncident.type !== "Sin tipo"
+            ? newIncident.type
+            : incidentPayload.type || "Sin tipo",
+        priority: newIncident.priority || incidentPayload.priority,
+        shift: newIncident.shift || incidentPayload.shift,
+        location: newIncident.location || incidentPayload.location,
+      };
+
+      setLastSubmittedIncident(submittedIncident);
       setSuccessMessage("Incidente registrado correctamente en Django.");
       setFormData(initialIncidentFormState);
       setErrors({});
@@ -307,7 +322,7 @@ export default function IncidentForm() {
           <div className="min-w-0">
             <dt className="font-bold text-(--text-primary)">ID</dt>
             <dd className="mt-1 break-all font-mono text-(--text-secondary)">
-              {lastSubmittedIncident.id || "Pendiente de listado"}
+              {lastSubmittedIncident.id || "Disponible al ver el listado"}
             </dd>
           </div>
 
@@ -398,9 +413,7 @@ export default function IncidentForm() {
               error={errors.type}
               options={incidentTypeOptions}
               placeholder={
-                isLoadingTypes
-                  ? "Cargando tipos..."
-                  : "Seleccionar tipo"
+                isLoadingTypes ? "Cargando tipos..." : "Seleccionar tipo"
               }
               disabled={isLoadingTypes}
             />
