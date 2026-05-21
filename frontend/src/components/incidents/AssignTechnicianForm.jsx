@@ -2,78 +2,103 @@
 
 import { useEffect, useState } from "react";
 
-import { technicians } from "@/constants/technicians";
-import { assignTechnicianToIncident } from "@/lib/api";
-import { getIncidentUpdateById, INCIDENT_STATUS } from "@/lib/incidentStorage";
+import {
+  assignTechnicianToIncident,
+  getAssignableUsers,
+} from "@/lib/api";
+import { INCIDENT_STATUS } from "@/lib/incidentStorage";
 
 /**
  * Formulario para asignar un técnico responsable a un incidente.
  *
- * Este componente representa una acción del supervisor:
- * tomar un incidente abierto, asignar responsable y moverlo a "En proceso".
- *
- * Es Client Component porque usa estado local e interacción de usuario.
- * La persistencia de la acción queda delegada en lib/api.js.
+ * Conecta contra Django:
+ * PATCH /api/reportes/:id/asignar/
  */
 export default function AssignTechnicianForm({
   incidentId,
   currentAssignedTo = "Sin asignar",
   currentStatus = INCIDENT_STATUS.OPEN,
 }) {
+  const [technicians, setTechnicians] = useState([]);
   const [selectedTechnicianId, setSelectedTechnicianId] = useState("");
   const [assignedTo, setAssignedTo] = useState(currentAssignedTo);
   const [status, setStatus] = useState(currentStatus);
+  const [isLoadingTechnicians, setIsLoadingTechnicians] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
 
   /**
-   * Al cargar el componente, revisamos si este incidente ya tiene cambios
-   * guardados localmente. Si los tiene, mostramos esos valores actualizados.
+   * Sincroniza props externas cuando cambia el incidente renderizado.
    */
   useEffect(() => {
-    const savedIncident = getIncidentUpdateById(incidentId);
-
-    if (!savedIncident) return;
-
-    setAssignedTo(savedIncident.assignedTo || currentAssignedTo);
-    setStatus(savedIncident.status || currentStatus);
-  }, [incidentId, currentAssignedTo, currentStatus]);
+    setAssignedTo(currentAssignedTo);
+    setStatus(currentStatus);
+  }, [currentAssignedTo, currentStatus]);
 
   /**
-   * Envía la asignación del técnico mediante la capa de API temporal.
+   * Carga usuarios asignables desde Django y filtra técnicos activos desde api.js.
+   */
+  useEffect(() => {
+    async function loadTechnicians() {
+      setIsLoadingTechnicians(true);
+      setErrorMessage("");
+
+      try {
+        const users = await getAssignableUsers();
+
+        setTechnicians(users);
+      } catch (error) {
+        setTechnicians([]);
+        setErrorMessage(
+          error?.message || "No se pudieron cargar los técnicos asignables.",
+        );
+      } finally {
+        setIsLoadingTechnicians(false);
+      }
+    }
+
+    loadTechnicians();
+  }, []);
+
+  /**
+   * Asigna el técnico seleccionado mediante API real.
    */
   async function handleSubmit(event) {
     event.preventDefault();
 
-    setErrorMessage("");
-
     if (!selectedTechnicianId) return;
 
-    const selectedTechnician = technicians.find(
-      (technician) => technician.id === selectedTechnicianId,
-    );
-
-    if (!selectedTechnician) {
-      setErrorMessage("No se pudo encontrar el técnico seleccionado.");
-      return;
-    }
+    setIsSubmitting(true);
+    setErrorMessage("");
+    setSuccessMessage("");
 
     try {
-      const updatedIncident = await assignTechnicianToIncident(
-        incidentId,
-        selectedTechnician,
-      );
+      const updatedIncident = await assignTechnicianToIncident(incidentId, {
+        assignedUserId: selectedTechnicianId,
+      });
 
       setAssignedTo(updatedIncident.assignedTo);
       setStatus(updatedIncident.status);
       setSelectedTechnicianId("");
-    } catch (error) {
-      setErrorMessage(
-        error?.message || "No se pudo asignar el técnico. Intentá nuevamente.",
+      setSuccessMessage(`Reporte asignado a ${updatedIncident.assignedTo}.`);
+
+      window.dispatchEvent(
+        new CustomEvent("opscore-incident-updated", {
+          detail: {
+            incidentId,
+          },
+        }),
       );
+    } catch (error) {
+      setErrorMessage(error?.message || "No se pudo asignar el técnico.");
+    } finally {
+      setIsSubmitting(false);
     }
   }
 
-  const isSubmitDisabled = !selectedTechnicianId;
+  const isSubmitDisabled =
+    !selectedTechnicianId || isSubmitting || isLoadingTechnicians;
 
   return (
     <section className="panel p-6 md:p-8">
@@ -85,8 +110,8 @@ export default function AssignTechnicianForm({
         </h2>
 
         <p className="mt-2 max-w-2xl text-sm leading-6 text-(--text-muted)">
-          Seleccioná un responsable para iniciar la resolución del incidente.
-          Esta acción mueve el caso a estado En proceso.
+          Seleccioná un responsable técnico para iniciar la resolución del
+          incidente. Esta acción mueve el caso a estado En proceso.
         </p>
       </div>
 
@@ -116,14 +141,20 @@ export default function AssignTechnicianForm({
             onChange={(event) => {
               setSelectedTechnicianId(event.target.value);
               setErrorMessage("");
+              setSuccessMessage("");
             }}
             className="form-control"
+            disabled={isLoadingTechnicians || isSubmitting}
           >
-            <option value="">Seleccionar técnico</option>
+            <option value="">
+              {isLoadingTechnicians
+                ? "Cargando técnicos..."
+                : "Seleccionar técnico"}
+            </option>
 
             {technicians.map((technician) => (
               <option key={technician.id} value={technician.id}>
-                {technician.name} — {technician.role}
+                {technician.name} — {technician.email}
               </option>
             ))}
           </select>
@@ -131,19 +162,28 @@ export default function AssignTechnicianForm({
 
         {errorMessage ? (
           <div
-            className="rounded-md border border-[rgba(220,38,38,0.28)] bg-[rgba(220,38,38,0.08)] px-4 py-3 text-sm font-medium text-(--status-critical)"
+            className="rounded-md border border-[rgba(176,42,55,0.28)] bg-[rgba(176,42,55,0.08)] px-4 py-3 text-sm font-bold text-(--status-critical)"
             role="alert"
           >
             {errorMessage}
           </div>
         ) : null}
 
+        {successMessage ? (
+          <div
+            className="rounded-md border border-[rgba(45,106,79,0.28)] bg-[rgba(45,106,79,0.08)] px-4 py-3 text-sm font-bold text-(--status-resolved)"
+            role="status"
+          >
+            {successMessage}
+          </div>
+        ) : null}
+
         <button
           type="submit"
           disabled={isSubmitDisabled}
-          className="btn-primary disabled:cursor-not-allowed disabled:border-(--border-soft) disabled:bg-(--surface-muted) disabled:text-(--text-disabled)"
+          className="btn-primary w-full justify-center disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
         >
-          Asignar técnico
+          {isSubmitting ? "Asignando..." : "Asignar técnico"}
         </button>
       </form>
     </section>
@@ -151,7 +191,7 @@ export default function AssignTechnicianForm({
 }
 
 /**
- * Bloque simple para mostrar información operativa.
+ * Bloque informativo compacto para datos de asignación.
  */
 function InfoBlock({ label, value }) {
   return (
@@ -160,7 +200,9 @@ function InfoBlock({ label, value }) {
         {label}
       </p>
 
-      <p className="mt-3 font-bold text-(--text-primary)">{value}</p>
+      <p className="mt-3 font-bold text-(--text-primary)">
+        {value || "Sin información"}
+      </p>
     </div>
   );
 }

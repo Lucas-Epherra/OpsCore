@@ -7,7 +7,7 @@ const CONNECTION_ERROR_MESSAGE =
   "Error de conexión. No se pudo conectar con el servidor.";
 
 const AUTH_ERROR_MESSAGE =
-  "No hay una sesión activa. Iniciá sesión nuevamente para consultar reportes.";
+  "No hay una sesión activa. Iniciá sesión nuevamente para continuar.";
 
 const AREA_ID_BY_LABEL = {
   Producción: 5,
@@ -63,9 +63,7 @@ const SHIFT_TO_API = {
  * Backend real:
  * GET /api/reportes/
  *
- * Si no existe sesión todavía, devolvemos la mock data para evitar romper
- * pantallas durante desarrollo. Cuando implementemos route protection, esta
- * función debería requerir sesión obligatoria.
+ * Si no existe sesión, devuelve mock data para no romper desarrollo local.
  */
 export async function getIncidents() {
   const token = getAccessToken();
@@ -156,9 +154,6 @@ export async function getIncidentById(id) {
  *
  * Backend real:
  * POST /api/reportes/
- *
- * Este método queda conectado al backend, pero el formulario puede seguir
- * teniendo lógica local hasta que hagamos el PR específico de creación real.
  */
 export async function createIncident(incidentData) {
   const token = getAccessToken();
@@ -195,48 +190,207 @@ export async function createIncident(incidentData) {
 }
 
 /**
- * Asigna un técnico responsable a un incidente.
+ * Obtiene el catálogo real de tipos de incidente desde Django.
  *
- * Pendiente de conectar cuando backend confirme body exacto:
- * PATCH /api/reportes/:id/asignar/
+ * Backend real:
+ * GET /api/tipos-incidente/
  */
-export async function assignTechnicianToIncident(incidentId, technicianData) {
-  console.warn(
-    "assignTechnicianToIncident todavía no persiste datos. Pendiente confirmar body de /reportes/:id/asignar/.",
-    {
-      incidentId,
-      technicianData,
-    },
-  );
 
-  return {
-    incidentId,
-    assignedTo: technicianData.name,
-    status: "En proceso",
-  };
+export async function getIncidentTypes() {
+  const token = getAccessToken();
+
+  if (!token) {
+    throw new Error(AUTH_ERROR_MESSAGE);
+  }
+
+  try {
+    const response = await fetch(`${getApiUrl()}/tipos-incidente/`, {
+      method: "GET",
+      headers: buildAuthHeaders(token),
+      cache: "no-store",
+    });
+
+    const responseData = await safelyReadJson(response);
+
+    if (!response.ok) {
+      throw new Error(
+        responseData?.detail ||
+          responseData?.message ||
+          "No se pudieron obtener los tipos de incidente.",
+      );
+    }
+
+    if (!Array.isArray(responseData)) {
+      return [];
+    }
+
+    return responseData.map(mapTipoIncidenteToOption);
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new Error(CONNECTION_ERROR_MESSAGE);
+    }
+
+    throw error;
+  }
 }
 
 /**
- * Resuelve/cierra un incidente.
+ * Obtiene usuarios activos que pueden ser asignados como técnicos.
  *
- * Pendiente de conectar cuando backend confirme body exacto:
- * PATCH /api/reportes/:id/resolver/
+ * Backend real:
+ * GET /api/usuarios/
  */
-export async function resolveIncident(incidentId, resolutionNote) {
-  console.warn(
-    "resolveIncident todavía no persiste datos. Pendiente confirmar body de /reportes/:id/resolver/.",
-    {
-      incidentId,
-      resolutionNote,
-    },
+export async function getAssignableUsers() {
+  const token = getAccessToken();
+
+  if (!token) {
+    throw new Error(AUTH_ERROR_MESSAGE);
+  }
+
+  try {
+    const response = await fetch(`${getApiUrl()}/usuarios/`, {
+      method: "GET",
+      headers: buildAuthHeaders(token),
+      cache: "no-store",
+    });
+
+    const responseData = await safelyReadJson(response);
+
+    if (!response.ok) {
+      throw new Error(
+        responseData?.detail ||
+          responseData?.message ||
+          "No se pudieron obtener los usuarios asignables.",
+      );
+    }
+
+    if (!Array.isArray(responseData)) {
+      return [];
+    }
+
+    return responseData
+      .map(mapUsuarioToAssignableUser)
+      .filter((user) => user.isActive && user.role === "tecnico");
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new Error(CONNECTION_ERROR_MESSAGE);
+    }
+
+    throw error;
+  }
+}
+
+/**
+ * Asigna un técnico responsable a un reporte.
+ *
+ * Backend real:
+ * PATCH /api/reportes/:id/asignar/
+ *
+ * Body confirmado:
+ * {
+ *   asignado_a: number
+ * }
+ */
+export async function assignTechnicianToIncident(incidentId, technicianData) {
+  const token = getAccessToken();
+
+  if (!token) {
+    throw new Error(AUTH_ERROR_MESSAGE);
+  }
+
+  const assignedUserId = Number(
+    technicianData.assignedUserId || technicianData.technicianId,
   );
 
-  return {
-    incidentId,
-    status: "Cerrado",
-    resolutionNote,
-    resolvedAt: new Date().toISOString(),
-  };
+  if (!assignedUserId) {
+    throw new Error("Seleccioná un técnico válido para asignar el reporte.");
+  }
+
+  try {
+    const response = await fetch(
+      `${getApiUrl()}/reportes/${incidentId}/asignar/`,
+      {
+        method: "PATCH",
+        headers: buildAuthHeaders(token),
+        body: JSON.stringify({
+          asignado_a: assignedUserId,
+        }),
+        cache: "no-store",
+      },
+    );
+
+    const responseData = await safelyReadJson(response);
+
+    if (!response.ok) {
+      throw new Error(
+        getApiErrorMessage(responseData) ||
+          "No se pudo asignar el técnico al reporte.",
+      );
+    }
+
+    return mapReporteToIncident(responseData);
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new Error(CONNECTION_ERROR_MESSAGE);
+    }
+
+    throw error;
+  }
+}
+
+/**
+ * Resuelve/cierra un reporte.
+ *
+ * Backend real:
+ * PATCH /api/reportes/:id/resolver/
+ *
+ * Body confirmado:
+ * {
+ *   solucion: string
+ * }
+ */
+export async function resolveIncident(incidentId, resolutionNote) {
+  const token = getAccessToken();
+
+  if (!token) {
+    throw new Error(AUTH_ERROR_MESSAGE);
+  }
+
+  const cleanResolutionNote = resolutionNote.trim();
+
+  if (!cleanResolutionNote) {
+    throw new Error("La solución aplicada es obligatoria.");
+  }
+
+  try {
+    const response = await fetch(
+      `${getApiUrl()}/reportes/${incidentId}/resolver/`,
+      {
+        method: "PATCH",
+        headers: buildAuthHeaders(token),
+        body: JSON.stringify({
+          solucion: cleanResolutionNote,
+        }),
+        cache: "no-store",
+      },
+    );
+
+    const responseData = await safelyReadJson(response);
+
+    if (!response.ok) {
+      throw new Error(
+        getApiErrorMessage(responseData) || "No se pudo cerrar el reporte.",
+      );
+    }
+
+    return mapReporteToIncident(responseData);
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new Error(CONNECTION_ERROR_MESSAGE);
+    }
+
+    throw error;
+  }
 }
 
 /**
@@ -265,7 +419,7 @@ function getApiUrl() {
  */
 function mapReporteToIncident(reporte) {
   return {
-    id: String(reporte.id),
+    id: reporte.id ? String(reporte.id) : `reporte-${Date.now()}`,
     title: reporte.titulo || "Sin título",
     description: reporte.descripcion || "Sin descripción disponible.",
     area: reporte.area_nombre || getFallbackAreaName(reporte.area),
@@ -280,12 +434,14 @@ function mapReporteToIncident(reporte) {
     location: reporte.sector_ubicacion || "",
     reportedBy: reporte.reportado_por_nombre || "Sin reportante",
     assignedTo:
-      reporte.asignado_a_nombre ||
-      reporte.asignado_a?.nombre ||
-      "Sin asignar",
-    createdAt: reporte.fecha_reporte || reporte.createdAt || null,
+      reporte.asignado_a_nombre || reporte.asignado_a?.nombre || "Sin asignar",
+    assignedToId: reporte.asignado_a || null,
+    createdAt: reporte.fecha_reporte || null,
+    assignedAt: reporte.fecha_asignacion || null,
     resolvedAt: reporte.fecha_resolucion || null,
+    resolutionTime: reporte.tiempo_resolucion || null,
     resolutionNote: reporte.solucion || "",
+    rootCause: reporte.causa_raiz || null,
     history: reporte.historial || [],
     files: reporte.archivos || [],
     raw: reporte,
@@ -294,16 +450,54 @@ function mapReporteToIncident(reporte) {
 
 /**
  * Adapta el payload actual del formulario frontend al body real de Django.
+ *
+ * Si el usuario eligió un tipo real del catálogo, enviamos `tipo_incidente`.
+ * Si el usuario eligió "Otro", enviamos `otro_tipo`.
  */
 function mapIncidentToReportePayload(incidentData) {
-  return {
+  const payload = {
     titulo: incidentData.title,
     descripcion: incidentData.description,
     area: mapAreaToApiId(incidentData.area),
     prioridad: mapPriorityToApi(incidentData.priority),
     turno: mapShiftToApi(incidentData.shift),
     sector_ubicacion: incidentData.location,
-    otro_tipo: incidentData.type || "",
+  };
+
+  if (incidentData.typeId) {
+    payload.tipo_incidente = Number(incidentData.typeId);
+  }
+
+  if (!incidentData.typeId && incidentData.type) {
+    payload.otro_tipo = incidentData.type;
+  }
+
+  return payload;
+}
+/**
+ * Adapta un usuario Django a una opción asignable.
+ */
+function mapUsuarioToAssignableUser(user) {
+  return {
+    id: String(user.id),
+    name: user.nombre || user.email || `Usuario ${user.id}`,
+    email: user.email || "",
+    role: user.rol || "",
+    areaId: user.area || null,
+    isActive: Boolean(user.activo),
+    raw: user,
+  };
+}
+
+/**
+ * Adapta un tipo de incidente Django a una opción usable por el formulario.
+ */
+function mapTipoIncidenteToOption(type) {
+  return {
+    id: String(type.id),
+    name: type.nombre || `Tipo ${type.id}`,
+    description: type.descripcion || "",
+    raw: type,
   };
 }
 

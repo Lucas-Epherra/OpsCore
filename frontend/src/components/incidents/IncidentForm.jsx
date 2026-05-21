@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import {
   CUSTOM_INCIDENT_TYPE_OPTION,
@@ -12,20 +12,25 @@ import {
   incidentTypes,
   initialIncidentFormState,
 } from "@/constants/incidentOptions";
-import { createIncident } from "@/lib/api";
+import { createIncident, getIncidentTypes } from "@/lib/api";
 
 const CONNECTION_ERROR_MESSAGE =
   "Error de conexión. No se pudo registrar el incidente. Revisá tu conexión e intentá nuevamente.";
 
+const API_TYPE_VALUE_PREFIX = "api-type:";
+
 /**
  * Formulario principal para reportar incidentes.
  *
- * Envía el incidente mediante la capa de API temporal. Esa capa se encarga de
- * validar la petición HTTP interna y persistir localmente el resultado solo si
- * la creación fue exitosa.
+ * Carga el catálogo real de tipos de incidente desde Django y envía:
+ * - `tipo_incidente` cuando el usuario selecciona un tipo existente.
+ * - `otro_tipo` solo cuando el usuario elige "Otro".
  */
 export default function IncidentForm() {
   const [formData, setFormData] = useState(initialIncidentFormState);
+  const [incidentTypeCatalog, setIncidentTypeCatalog] = useState([]);
+  const [isLoadingTypes, setIsLoadingTypes] = useState(false);
+  const [typeCatalogError, setTypeCatalogError] = useState("");
   const [errors, setErrors] = useState({});
   const [successMessage, setSuccessMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -33,6 +38,60 @@ export default function IncidentForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const isCustomTypeSelected = formData.type === CUSTOM_INCIDENT_TYPE_OPTION;
+
+  /**
+   * Opciones finales del select de tipos.
+   *
+   * Si la API devuelve catálogo, usamos tipos reales con value `api-type:<id>`.
+   * Si falla o todavía no cargó, usamos las opciones estáticas como fallback.
+   */
+  const incidentTypeOptions = useMemo(() => {
+    const apiOptions = incidentTypeCatalog.map((type) => ({
+      value: `${API_TYPE_VALUE_PREFIX}${type.id}`,
+      label: type.name,
+    }));
+
+    if (apiOptions.length > 0) {
+      return [
+        ...apiOptions,
+        {
+          value: CUSTOM_INCIDENT_TYPE_OPTION,
+          label: CUSTOM_INCIDENT_TYPE_OPTION,
+        },
+      ];
+    }
+
+    return incidentTypes.map((type) => ({
+      value: type,
+      label: type,
+    }));
+  }, [incidentTypeCatalog]);
+
+  /**
+   * Carga tipos reales desde Django.
+   */
+  useEffect(() => {
+    async function loadIncidentTypes() {
+      setIsLoadingTypes(true);
+      setTypeCatalogError("");
+
+      try {
+        const types = await getIncidentTypes();
+
+        setIncidentTypeCatalog(types);
+      } catch (error) {
+        setIncidentTypeCatalog([]);
+        setTypeCatalogError(
+          error?.message ||
+            "No se pudieron cargar los tipos reales. Se usarán opciones locales.",
+        );
+      } finally {
+        setIsLoadingTypes(false);
+      }
+    }
+
+    loadIncidentTypes();
+  }, []);
 
   /**
    * Actualiza el estado del formulario usando el atributo "name" de cada input.
@@ -78,13 +137,31 @@ export default function IncidentForm() {
   }
 
   /**
-   * Devuelve el tipo final del incidente.
-   *
-   * Si el usuario selecciona "Otro", usa el valor personalizado ingresado.
+   * Devuelve el ID de tipo real seleccionado, si aplica.
+   */
+  function getSelectedTypeId() {
+    if (!formData.type.startsWith(API_TYPE_VALUE_PREFIX)) {
+      return null;
+    }
+
+    return formData.type.replace(API_TYPE_VALUE_PREFIX, "");
+  }
+
+  /**
+   * Devuelve el label final del tipo elegido.
    */
   function getResolvedIncidentType() {
     if (formData.type === CUSTOM_INCIDENT_TYPE_OPTION) {
       return formData.customType.trim();
+    }
+
+    if (formData.type.startsWith(API_TYPE_VALUE_PREFIX)) {
+      const selectedTypeId = getSelectedTypeId();
+      const selectedType = incidentTypeCatalog.find(
+        (type) => type.id === selectedTypeId,
+      );
+
+      return selectedType?.name || "";
     }
 
     return formData.type;
@@ -98,6 +175,7 @@ export default function IncidentForm() {
       title: formData.title.trim(),
       area: formData.area,
       type: getResolvedIncidentType(),
+      typeId: getSelectedTypeId(),
       priority: formData.priority,
       shift: formData.shift,
       location: formData.location.trim(),
@@ -161,10 +239,9 @@ export default function IncidentForm() {
   }
 
   /**
-   * Envía el formulario.
+   * Envía el formulario hacia Django.
    *
-   * Si la petición HTTP falla, no se limpia el formulario y no se confirma
-   * un registro ficticio. La persistencia local queda centralizada en lib/api.js.
+   * Si la API falla, no se limpia el formulario y no se muestra éxito.
    */
   async function handleSubmit(event) {
     event.preventDefault();
@@ -188,11 +265,17 @@ export default function IncidentForm() {
       const newIncident = await createIncident(incidentPayload);
 
       setLastSubmittedIncident(newIncident);
-      setSuccessMessage(
-        `Incidente registrado correctamente. ID: ${newIncident.id}.`,
-      );
+      setSuccessMessage("Incidente registrado correctamente en Django.");
       setFormData(initialIncidentFormState);
       setErrors({});
+
+      window.dispatchEvent(
+        new CustomEvent("opscore-incident-updated", {
+          detail: {
+            incidentId: newIncident?.id,
+          },
+        }),
+      );
     } catch (error) {
       setLastSubmittedIncident(null);
       setSuccessMessage("");
@@ -224,14 +307,14 @@ export default function IncidentForm() {
           <div className="min-w-0">
             <dt className="font-bold text-(--text-primary)">ID</dt>
             <dd className="mt-1 break-all font-mono text-(--text-secondary)">
-              {lastSubmittedIncident.id}
+              {lastSubmittedIncident.id || "Pendiente de listado"}
             </dd>
           </div>
 
           <div className="min-w-0">
             <dt className="font-bold text-(--text-primary)">Tipo</dt>
             <dd className="mt-1 wrap-break-word text-(--text-secondary)">
-              {lastSubmittedIncident.type}
+              {lastSubmittedIncident.type || "Sin tipo"}
             </dd>
           </div>
 
@@ -298,7 +381,10 @@ export default function IncidentForm() {
             value={formData.area}
             onChange={handleChange}
             error={errors.area}
-            options={incidentAreas}
+            options={incidentAreas.map((area) => ({
+              value: area,
+              label: area,
+            }))}
             placeholder="Seleccionar área"
           />
 
@@ -310,9 +396,20 @@ export default function IncidentForm() {
               value={formData.type}
               onChange={handleChange}
               error={errors.type}
-              options={incidentTypes}
-              placeholder="Seleccionar tipo"
+              options={incidentTypeOptions}
+              placeholder={
+                isLoadingTypes
+                  ? "Cargando tipos..."
+                  : "Seleccionar tipo"
+              }
+              disabled={isLoadingTypes}
             />
+
+            {typeCatalogError ? (
+              <p className="text-sm font-medium text-(--text-muted)">
+                {typeCatalogError}
+              </p>
+            ) : null}
 
             {isCustomTypeSelected ? (
               <TextField
@@ -336,7 +433,10 @@ export default function IncidentForm() {
             value={formData.priority}
             onChange={handleChange}
             error={errors.priority}
-            options={incidentPriorities}
+            options={incidentPriorities.map((priority) => ({
+              value: priority,
+              label: priority,
+            }))}
             placeholder="Seleccionar prioridad"
           />
 
@@ -347,7 +447,10 @@ export default function IncidentForm() {
             value={formData.shift}
             onChange={handleChange}
             error={errors.shift}
-            options={incidentShifts}
+            options={incidentShifts.map((shift) => ({
+              value: shift,
+              label: shift,
+            }))}
             placeholder="Seleccionar turno"
           />
         </div>
@@ -440,8 +543,6 @@ export default function IncidentForm() {
 
 /**
  * Campo input reutilizable dentro del formulario.
- *
- * Evita repetir estilos y mantiene consistencia visual entre campos.
  */
 function TextField({ id, name, label, value, onChange, error, placeholder }) {
   const errorId = `${id}-error`;
@@ -478,8 +579,6 @@ function TextField({ id, name, label, value, onChange, error, placeholder }) {
 
 /**
  * Campo select reutilizable dentro del formulario.
- *
- * Reduce duplicación y mantiene estilos consistentes entre selects.
  */
 function SelectField({
   id,
@@ -490,6 +589,7 @@ function SelectField({
   error,
   options,
   placeholder,
+  disabled = false,
 }) {
   const errorId = `${id}-error`;
 
@@ -507,12 +607,13 @@ function SelectField({
         className="form-control"
         aria-invalid={Boolean(error)}
         aria-describedby={error ? errorId : undefined}
+        disabled={disabled}
       >
         <option value="">{placeholder}</option>
 
         {options.map((option) => (
-          <option key={option} value={option}>
-            {option}
+          <option key={option.value} value={option.value}>
+            {option.label}
           </option>
         ))}
       </select>
