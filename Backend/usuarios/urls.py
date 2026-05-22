@@ -8,4 +8,5 @@ urlpatterns = [
     path('usuarios/', UsuarioListCreateView.as_view()),
     path('usuarios/<int:pk>/', UsuarioDetailView.as_view()),
     path('usuarios/me/', MiPerfilView.as_view()),
+    path('usuarios/tecnicos/', TecnicosDisponiblesView.as_view()),
 ]

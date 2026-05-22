@@ -44,7 +44,7 @@ MIDDLEWARE = [
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
-        'rest_framework_simplejwt.authentication.JWTAuthentication',
+        'usuarios.authentication.CookieJWTAuthentication',
     ),
     'DEFAULT_PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',
@@ -58,14 +58,15 @@ SIMPLE_JWT = {
     'ROTATE_REFRESH_TOKENS': True,
 }
 
+
+
+CORS_ALLOW_CREDENTIALS = True
 # permitir el frontend React
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:5173",  # Vite
     "http://localhost:3000",  # crear el react React 
     "https://s04-26-equipo-19-web-app-development-dyo6u8m9p.vercel.app",
 ]
-
-
 
 
 ROOT_URLCONF = 'config.urls'
@@ -128,6 +129,9 @@ SESSION_COOKIE_AGE = 28800
 # Si cerrás el browser, la sesión se mantiene
 SESSION_EXPIRE_AT_BROWSER_CLOSE = False
 
+
+
+
 CSRF_TRUSTED_ORIGINS = [
     "https://*.app.github.dev",
     "https://*.github.dev",
@@ -138,4 +142,3 @@ CSRF_TRUSTED_ORIGINS = [
 
 USE_X_FORWARDED_HOST = True
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
-CORS_ALLOW_CREDENTIALS = True

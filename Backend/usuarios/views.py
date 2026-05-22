@@ -7,6 +7,8 @@ from .permissions import EsManager
 from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework_simplejwt.tokens import RefreshToken
 from .serializers_auth import CustomTokenObtainPairSerializer
+from django.middleware.csrf import get_token
+
 
 class UsuarioListCreateView(generics.ListCreateAPIView):
     queryset = Usuario.objects.all().select_related('area')
@@ -31,8 +33,40 @@ class MiPerfilView(generics.RetrieveUpdateAPIView):
     def get_object(self):
         return self.request.user
     
-class LoginView(TokenObtainPairView):
-    serializer_class = CustomTokenObtainPairSerializer
+
+class LoginView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        serializer = CustomTokenObtainPairSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        response = Response({
+            "usuario": data["usuario"]
+        })
+
+        # Seteamos las cookies HttpOnly
+        is_production = not settings.DEBUG
+        response.set_cookie(
+            key='access_token',
+            value=data['access'],
+            httponly=True,
+            secure=is_production,
+            samesite='None' if is_production else 'Lax',
+            max_age=8 * 60 * 60,  # 8 horas
+            path='/',
+        )
+        response.set_cookie(
+            key='refresh_token',
+            value=data['refresh'],
+            httponly=True,
+            secure=is_production,
+            samesite='None' if is_production else 'Lax',
+            max_age=24 * 60 * 60,  # 1 día
+            path='/',
+        )
+        return response
 
 
 class LogoutView(APIView):
@@ -40,12 +74,50 @@ class LogoutView(APIView):
 
     def post(self, request):
         try:
-            refresh_token = request.data.get("refresh")
-            token = RefreshToken(refresh_token)
-            token.blacklist()
+            refresh_token = request.COOKIES.get('refresh_token')
+            if refresh_token:
+                token = RefreshToken(refresh_token)
+                token.blacklist()
         except Exception:
-            pass  # Si el token ya expiró, igual cerramos sesión
-        return Response({"mensaje": "Sesión cerrada correctamente."})
+            pass
+
+        response = Response({"mensaje": "Sesión cerrada correctamente."})
+        response.delete_cookie('access_token', path='/')
+        response.delete_cookie('refresh_token', path='/')
+        return response
+
+
+class TokenRefreshCookieView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        refresh_token = request.COOKIES.get('refresh_token')
+        if not refresh_token:
+            return Response(
+                {"detail": "No hay refresh token."},
+                status=status.HTTP_401_UNAUTHORIZED
+            )
+        try:
+            token = RefreshToken(refresh_token)
+            new_access = str(token.access_token)
+        except Exception:
+            return Response(
+                {"detail": "Token inválido o expirado."},
+                status=status.HTTP_401_UNAUTHORIZED
+            )
+
+        is_production = not settings.DEBUG
+        response = Response({"detail": "Token renovado."})
+        response.set_cookie(
+            key='access_token',
+            value=new_access,
+            httponly=True,
+            secure=is_production,
+            samesite='None' if is_production else 'Lax',
+            max_age=8 * 60 * 60,
+            path='/',
+        )
+        return response
 
 
 class MeView(APIView):
@@ -62,3 +134,10 @@ class MeView(APIView):
             'area_nombre': user.area.nombre if user.area else None,
             'activo': user.activo,
         })
+
+class TecnicosDisponiblesView(generics.ListAPIView):
+    serializer_class = UsuarioSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        return Usuario.objects.filter(rol='tecnico', activo=True).select_related('area')
