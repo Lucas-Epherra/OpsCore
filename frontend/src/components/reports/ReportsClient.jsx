@@ -5,24 +5,50 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { getIncidents } from "@/lib/api";
 import { INCIDENT_STATUS } from "@/lib/incidentStorage";
 
+const REQUEST_STATUS = {
+  IDLE: "idle",
+  LOADING: "loading",
+  SUCCESS: "success",
+  ERROR: "error",
+};
+
 /**
  * Reportes cliente para análisis operativo.
  *
- * Esta capa calcula métricas derivadas desde la lista visible de incidentes.
- * La lectura queda delegada en `lib/api.js`, para mantener la UI desacoplada
- * del origen real de datos: mock, localStorage o API Django.
+ * Calcula métricas derivadas desde la lista real de incidentes. La lectura
+ * autenticada se ejecuta en cliente para que el navegador envíe cookies
+ * HttpOnly al backend Django.
+ *
+ * @param {{ initialIncidents: Array }} props - Incidentes iniciales.
+ * @returns {JSX.Element} Panel de reportes.
  */
 export default function ReportsClient({ initialIncidents }) {
   const [displayedIncidents, setDisplayedIncidents] =
     useState(initialIncidents);
+  const [requestStatus, setRequestStatus] = useState(REQUEST_STATUS.IDLE);
+  const [errorMessage, setErrorMessage] = useState("");
 
   /**
    * Sincroniza los incidentes mediante la capa de API del frontend.
+   *
+   * @returns {Promise<void>}
    */
   const syncIncidentState = useCallback(async () => {
-    const incidents = await getIncidents();
+    setRequestStatus(REQUEST_STATUS.LOADING);
+    setErrorMessage("");
 
-    setDisplayedIncidents(incidents);
+    try {
+      const incidents = await getIncidents();
+
+      setDisplayedIncidents(incidents);
+      setRequestStatus(REQUEST_STATUS.SUCCESS);
+    } catch (error) {
+      setDisplayedIncidents([]);
+      setRequestStatus(REQUEST_STATUS.ERROR);
+      setErrorMessage(
+        error?.message || "No se pudieron cargar los reportes operativos.",
+      );
+    }
   }, []);
 
   /**
@@ -32,11 +58,13 @@ export default function ReportsClient({ initialIncidents }) {
     syncIncidentState();
 
     window.addEventListener("opscore-incident-updated", syncIncidentState);
+    window.addEventListener("opscore-auth-updated", syncIncidentState);
     window.addEventListener("storage", syncIncidentState);
     window.addEventListener("focus", syncIncidentState);
 
     return () => {
       window.removeEventListener("opscore-incident-updated", syncIncidentState);
+      window.removeEventListener("opscore-auth-updated", syncIncidentState);
       window.removeEventListener("storage", syncIncidentState);
       window.removeEventListener("focus", syncIncidentState);
     };
@@ -53,16 +81,16 @@ export default function ReportsClient({ initialIncidents }) {
         incident.priority === "Alta" || incident.priority === "Crítica",
     ).length;
 
-    const qualityIncidents = displayedIncidents.filter(
-      (incident) => incident.type === "Calidad",
-    ).length;
-
-    const securityIncidents = displayedIncidents.filter(
-      (incident) => incident.type === "Seguridad",
-    ).length;
-
     const closedIncidents = displayedIncidents.filter(
       (incident) => incident.status === INCIDENT_STATUS.CLOSED,
+    ).length;
+
+    const openIncidents = displayedIncidents.filter(
+      (incident) => incident.status === INCIDENT_STATUS.OPEN,
+    ).length;
+
+    const inProgressIncidents = displayedIncidents.filter(
+      (incident) => incident.status === INCIDENT_STATUS.IN_PROGRESS,
     ).length;
 
     const closureRate =
@@ -73,9 +101,9 @@ export default function ReportsClient({ initialIncidents }) {
     return {
       totalIncidents,
       highPriorityIncidents,
-      qualityIncidents,
-      securityIncidents,
       closedIncidents,
+      openIncidents,
+      inProgressIncidents,
       closureRate,
     };
   }, [displayedIncidents]);
@@ -88,90 +116,87 @@ export default function ReportsClient({ initialIncidents }) {
     return countByField(displayedIncidents, "type");
   }, [displayedIncidents]);
 
+  if (requestStatus === REQUEST_STATUS.LOADING) {
+    return (
+      <section
+        className="empty-state mt-8"
+        aria-live="polite"
+        aria-busy="true"
+      >
+        <p className="text-sm">Cargando reportes operativos...</p>
+      </section>
+    );
+  }
+
+  if (requestStatus === REQUEST_STATUS.ERROR) {
+    return (
+      <section
+        className="mt-8 rounded-md border border-[rgba(176,42,55,0.28)] bg-[rgba(176,42,55,0.08)] p-5"
+        role="alert"
+      >
+        <p className="text-sm font-bold text-(--status-critical)">
+          {errorMessage}
+        </p>
+      </section>
+    );
+  }
+
   return (
     <>
-      <section className="mt-8 grid gap-4 md:grid-cols-4">
+      <section className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <MetricCard
+          label="Total"
+          value={metrics.totalIncidents}
+          helper="Incidentes registrados"
+          tone="neutral"
+        />
+
         <MetricCard
           label="Alta prioridad"
           value={metrics.highPriorityIncidents}
-          helper="Incidentes que requieren atención rápida"
+          helper="Requieren atención rápida"
           tone="critical"
         />
 
         <MetricCard
-          label="Calidad"
-          value={metrics.qualityIncidents}
-          helper="Desvíos asociados al control de calidad"
+          label="En proceso"
+          value={metrics.inProgressIncidents}
+          helper="Con responsable asignado"
           tone="progress"
-        />
-
-        <MetricCard
-          label="Seguridad"
-          value={metrics.securityIncidents}
-          helper="Eventos relacionados con seguridad operativa"
-          tone="neutral"
         />
 
         <MetricCard
           label="Tasa de cierre"
           value={`${metrics.closureRate}%`}
-          helper={`${metrics.closedIncidents} de ${metrics.totalIncidents} incidentes cerrados`}
+          helper={`${metrics.closedIncidents} cerrados / ${metrics.openIncidents} abiertos`}
           tone="resolved"
         />
       </section>
 
-      <section className="mt-8 grid gap-6 lg:grid-cols-2">
-        <ReportPanel
+      <section className="mt-8 grid gap-6 xl:grid-cols-2">
+        <InsightPanel
           title="Incidentes por área"
-          description="Permite detectar sectores con mayor concentración de reportes."
-          items={incidentsByArea}
+          description="Distribución operativa según el área afectada."
+          entries={incidentsByArea}
+          emptyMessage="Todavía no hay áreas para analizar."
         />
 
-        <ReportPanel
+        <InsightPanel
           title="Incidentes por tipo"
-          description="Ayuda a identificar patrones operativos y posibles causas recurrentes."
-          items={incidentsByType}
+          description="Patrones iniciales según el tipo de incidente reportado."
+          entries={incidentsByType}
+          emptyMessage="Todavía no hay tipos para analizar."
         />
-      </section>
-
-      <section className="panel mt-8 p-6">
-        <p className="page-eyebrow">Roadmap analítico</p>
-
-        <h2 className="text-xl font-bold text-(--text-primary)">
-          Próximos indicadores
-        </h2>
-
-        <div className="mt-4 grid gap-4 text-sm text-(--text-muted) md:grid-cols-2">
-          <p>• Tiempo promedio de resolución por área.</p>
-          <p>• Causas raíz más frecuentes.</p>
-          <p>• Tasa de cierre semanal o mensual.</p>
-          <p>• Comparativa entre incidentes abiertos y cerrados.</p>
-        </div>
       </section>
     </>
   );
 }
 
 /**
- * Cuenta cuántos incidentes existen por un campo determinado.
- */
-function countByField(incidents, fieldName) {
-  const groupedValues = incidents.reduce((accumulator, incident) => {
-    const fieldValue = incident[fieldName] || "Sin información";
-
-    accumulator[fieldValue] = (accumulator[fieldValue] || 0) + 1;
-
-    return accumulator;
-  }, {});
-
-  return Object.entries(groupedValues).map(([label, value]) => ({
-    label,
-    value,
-  }));
-}
-
-/**
- * Card compacta para métricas de reportes.
+ * Card compacta para métricas del panel.
+ *
+ * @param {{ label: string, value: string | number, helper: string, tone?: "neutral" | "critical" | "progress" | "resolved" }} props - Props de la métrica.
+ * @returns {JSX.Element} Card de métrica.
  */
 function MetricCard({ label, value, helper, tone = "neutral" }) {
   const toneStyles = {
@@ -187,31 +212,34 @@ function MetricCard({ label, value, helper, tone = "neutral" }) {
 
   return (
     <article
-      className={`relative overflow-hidden rounded-md border p-5 shadow-(--shadow-card) before:absolute before:inset-y-0 before:left-0 before:w-1 ${
-        toneStyles[tone] || toneStyles.neutral
-      }`}
+      className={`relative overflow-hidden rounded-md border p-5 before:absolute before:left-0 before:top-0 before:h-full before:w-1 ${toneStyles[tone]}`}
     >
-      <p className="text-sm font-medium text-(--text-muted)">{label}</p>
+      <p className="text-xs font-black uppercase tracking-[0.16em] text-(--text-muted)">
+        {label}
+      </p>
 
-      <p className="mt-4 text-3xl font-black tracking-tight text-(--text-primary)">
+      <p className="mt-3 text-3xl font-black text-(--text-primary)">
         {value}
       </p>
 
-      <p className="mt-3 text-sm leading-5 text-(--text-secondary)">
-        {helper}
-      </p>
+      <p className="mt-2 text-sm leading-6 text-(--text-muted)">{helper}</p>
     </article>
   );
 }
 
 /**
- * Panel reutilizable para mostrar agrupaciones simples de reportes.
+ * Panel de distribución para áreas, tipos u otras agrupaciones.
+ *
+ * @param {{ title: string, description: string, entries: Array<{ label: string, value: number }>, emptyMessage: string }} props - Props del panel.
+ * @returns {JSX.Element} Panel de insights.
  */
-function ReportPanel({ title, description, items }) {
+function InsightPanel({ title, description, entries, emptyMessage }) {
   return (
     <article className="panel p-6">
       <div>
-        <h2 className="text-xl font-bold text-(--text-primary)">
+        <p className="page-eyebrow">Lectura operativa</p>
+
+        <h2 className="text-xl font-black text-(--text-primary)">
           {title}
         </h2>
 
@@ -220,20 +248,53 @@ function ReportPanel({ title, description, items }) {
         </p>
       </div>
 
-      <div className="mt-5 space-y-3">
-        {items.map((item) => (
-          <div
-            key={item.label}
-            className="flex items-center justify-between rounded-sm border border-(--border-muted) bg-(--surface-soft) px-4 py-3"
-          >
-            <span className="text-sm font-bold text-(--text-secondary)">
-              {item.label}
-            </span>
+      {entries.length > 0 ? (
+        <ul className="mt-6 grid gap-3" aria-label={title}>
+          {entries.map((entry) => (
+            <li
+              key={entry.label}
+              className="flex items-center justify-between gap-4 rounded-md border border-(--border-muted) bg-(--surface-soft) px-4 py-3"
+            >
+              <span className="text-sm font-bold text-(--text-secondary)">
+                {entry.label}
+              </span>
 
-            <span className="badge badge-open">{item.value}</span>
-          </div>
-        ))}
-      </div>
+              <span className="rounded-full border border-(--border-muted) bg-white px-3 py-1 text-xs font-black text-(--text-primary)">
+                {entry.value}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="empty-state mt-6">
+          <p className="text-sm">{emptyMessage}</p>
+        </div>
+      )}
     </article>
   );
+}
+
+/**
+ * Agrupa incidentes por un campo específico.
+ *
+ * @param {Array<Record<string, unknown>>} incidents - Incidentes visibles.
+ * @param {string} field - Campo usado para agrupar.
+ * @returns {Array<{ label: string, value: number }>} Entradas agrupadas.
+ */
+function countByField(incidents, field) {
+  const counter = incidents.reduce((accumulator, incident) => {
+    const label = incident[field] || "Sin información";
+
+    return {
+      ...accumulator,
+      [label]: (accumulator[label] || 0) + 1,
+    };
+  }, {});
+
+  return Object.entries(counter)
+    .map(([label, value]) => ({
+      label,
+      value,
+    }))
+    .sort((a, b) => b.value - a.value);
 }

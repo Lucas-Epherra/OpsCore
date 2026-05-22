@@ -1,13 +1,10 @@
-import { incidents } from "@/data/incidents";
-import { getAccessToken } from "@/lib/authStorage";
-
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
 const CONNECTION_ERROR_MESSAGE =
   "Error de conexión. No se pudo conectar con el servidor.";
 
 const AUTH_ERROR_MESSAGE =
-  "No hay una sesión activa. Iniciá sesión nuevamente para continuar.";
+  "Las credenciales de autenticación no se proveyeron. Iniciá sesión nuevamente para continuar.";
 
 const AREA_ID_BY_LABEL = {
   Producción: 5,
@@ -58,29 +55,24 @@ const SHIFT_TO_API = {
 };
 
 /**
- * Obtiene todos los incidentes visibles para el frontend.
+ * Obtiene todos los incidentes visibles para el usuario autenticado.
  *
  * Backend real:
  * GET /api/reportes/
  *
- * Si no existe sesión, devuelve mock data para no romper desarrollo local.
+ * @returns {Promise<Array>} Lista de incidentes normalizados.
  */
 export async function getIncidents() {
-  const token = getAccessToken();
-
-  if (!token) {
-    console.warn(AUTH_ERROR_MESSAGE);
-    return incidents;
-  }
-
   try {
     const response = await fetch(`${getApiUrl()}/reportes/`, {
       method: "GET",
-      headers: buildAuthHeaders(token),
+      credentials: "include",
       cache: "no-store",
     });
 
     const responseData = await safelyReadJson(response);
+
+    assertAuthenticatedResponse(response, responseData);
 
     if (!response.ok) {
       throw new Error(
@@ -109,23 +101,21 @@ export async function getIncidents() {
  *
  * Backend real:
  * GET /api/reportes/:id/
+ *
+ * @param {string | number} id - ID del reporte.
+ * @returns {Promise<object | null>} Incidente normalizado o null.
  */
 export async function getIncidentById(id) {
-  const token = getAccessToken();
-
-  if (!token) {
-    console.warn(AUTH_ERROR_MESSAGE);
-    return incidents.find((incident) => String(incident.id) === String(id));
-  }
-
   try {
     const response = await fetch(`${getApiUrl()}/reportes/${id}/`, {
       method: "GET",
-      headers: buildAuthHeaders(token),
+      credentials: "include",
       cache: "no-store",
     });
 
     const responseData = await safelyReadJson(response);
+
+    assertAuthenticatedResponse(response, responseData);
 
     if (response.status === 404) {
       return null;
@@ -154,23 +144,23 @@ export async function getIncidentById(id) {
  *
  * Backend real:
  * POST /api/reportes/
+ *
+ * @param {object} incidentData - Datos del formulario.
+ * @returns {Promise<object>} Incidente creado normalizado.
  */
 export async function createIncident(incidentData) {
-  const token = getAccessToken();
-
-  if (!token) {
-    throw new Error(AUTH_ERROR_MESSAGE);
-  }
-
   try {
     const response = await fetch(`${getApiUrl()}/reportes/`, {
       method: "POST",
-      headers: buildAuthHeaders(token),
+      headers: buildJsonHeaders(),
       body: JSON.stringify(mapIncidentToReportePayload(incidentData)),
+      credentials: "include",
       cache: "no-store",
     });
 
     const responseData = await safelyReadJson(response);
+
+    assertAuthenticatedResponse(response, responseData);
 
     if (!response.ok) {
       throw new Error(
@@ -178,6 +168,7 @@ export async function createIncident(incidentData) {
           "No se pudo registrar el incidente. Intentá nuevamente.",
       );
     }
+
     const createdIncident = mapReporteToIncident(responseData || {});
 
     return {
@@ -207,23 +198,20 @@ export async function createIncident(incidentData) {
  *
  * Backend real:
  * GET /api/tipos-incidente/
+ *
+ * @returns {Promise<Array<{ id: string, name: string, description: string, raw: object }>>} Tipos normalizados.
  */
-
 export async function getIncidentTypes() {
-  const token = getAccessToken();
-
-  if (!token) {
-    throw new Error(AUTH_ERROR_MESSAGE);
-  }
-
   try {
     const response = await fetch(`${getApiUrl()}/tipos-incidente/`, {
       method: "GET",
-      headers: buildAuthHeaders(token),
+      credentials: "include",
       cache: "no-store",
     });
 
     const responseData = await safelyReadJson(response);
+
+    assertAuthenticatedResponse(response, responseData);
 
     if (!response.ok) {
       throw new Error(
@@ -252,22 +240,20 @@ export async function getIncidentTypes() {
  *
  * Backend real:
  * GET /api/usuarios/
+ *
+ * @returns {Promise<Array>} Usuarios técnicos activos normalizados.
  */
 export async function getAssignableUsers() {
-  const token = getAccessToken();
-
-  if (!token) {
-    throw new Error(AUTH_ERROR_MESSAGE);
-  }
-
   try {
     const response = await fetch(`${getApiUrl()}/usuarios/`, {
       method: "GET",
-      headers: buildAuthHeaders(token),
+      credentials: "include",
       cache: "no-store",
     });
 
     const responseData = await safelyReadJson(response);
+
+    assertAuthenticatedResponse(response, responseData);
 
     if (!response.ok) {
       throw new Error(
@@ -299,18 +285,11 @@ export async function getAssignableUsers() {
  * Backend real:
  * PATCH /api/reportes/:id/asignar/
  *
- * Body confirmado:
- * {
- *   asignado_a: number
- * }
+ * @param {string | number} incidentId - ID del reporte.
+ * @param {{ assignedUserId?: string | number, technicianId?: string | number }} technicianData - Técnico seleccionado.
+ * @returns {Promise<object>} Reporte actualizado.
  */
 export async function assignTechnicianToIncident(incidentId, technicianData) {
-  const token = getAccessToken();
-
-  if (!token) {
-    throw new Error(AUTH_ERROR_MESSAGE);
-  }
-
   const assignedUserId = Number(
     technicianData.assignedUserId || technicianData.technicianId,
   );
@@ -324,15 +303,18 @@ export async function assignTechnicianToIncident(incidentId, technicianData) {
       `${getApiUrl()}/reportes/${incidentId}/asignar/`,
       {
         method: "PATCH",
-        headers: buildAuthHeaders(token),
+        headers: buildJsonHeaders(),
         body: JSON.stringify({
           asignado_a: assignedUserId,
         }),
+        credentials: "include",
         cache: "no-store",
       },
     );
 
     const responseData = await safelyReadJson(response);
+
+    assertAuthenticatedResponse(response, responseData);
 
     if (!response.ok) {
       throw new Error(
@@ -340,6 +322,8 @@ export async function assignTechnicianToIncident(incidentId, technicianData) {
           "No se pudo asignar el técnico al reporte.",
       );
     }
+
+    notifyIncidentUpdated();
 
     return mapReporteToIncident(responseData);
   } catch (error) {
@@ -357,18 +341,11 @@ export async function assignTechnicianToIncident(incidentId, technicianData) {
  * Backend real:
  * PATCH /api/reportes/:id/resolver/
  *
- * Body confirmado:
- * {
- *   solucion: string
- * }
+ * @param {string | number} incidentId - ID del reporte.
+ * @param {string} resolutionNote - Solución aplicada.
+ * @returns {Promise<object>} Reporte actualizado.
  */
 export async function resolveIncident(incidentId, resolutionNote) {
-  const token = getAccessToken();
-
-  if (!token) {
-    throw new Error(AUTH_ERROR_MESSAGE);
-  }
-
   const cleanResolutionNote = resolutionNote.trim();
 
   if (!cleanResolutionNote) {
@@ -380,21 +357,26 @@ export async function resolveIncident(incidentId, resolutionNote) {
       `${getApiUrl()}/reportes/${incidentId}/resolver/`,
       {
         method: "PATCH",
-        headers: buildAuthHeaders(token),
+        headers: buildJsonHeaders(),
         body: JSON.stringify({
           solucion: cleanResolutionNote,
         }),
+        credentials: "include",
         cache: "no-store",
       },
     );
 
     const responseData = await safelyReadJson(response);
 
+    assertAuthenticatedResponse(response, responseData);
+
     if (!response.ok) {
       throw new Error(
         getApiErrorMessage(responseData) || "No se pudo cerrar el reporte.",
       );
     }
+
+    notifyIncidentUpdated();
 
     return mapReporteToIncident(responseData);
   } catch (error) {
@@ -407,17 +389,22 @@ export async function resolveIncident(incidentId, resolutionNote) {
 }
 
 /**
- * Construye headers autenticados para Django.
+ * Construye headers JSON para requests con body.
+ *
+ * No incluye Authorization porque la autenticación viaja por cookies HttpOnly.
+ *
+ * @returns {{ "Content-Type": string }} Headers JSON.
  */
-function buildAuthHeaders(token) {
+function buildJsonHeaders() {
   return {
     "Content-Type": "application/json",
-    Authorization: `Bearer ${token}`,
   };
 }
 
 /**
  * Obtiene la base URL de la API desde variables de entorno.
+ *
+ * @returns {string} Base URL de Django.
  */
 function getApiUrl() {
   if (!API_URL) {
@@ -428,7 +415,38 @@ function getApiUrl() {
 }
 
 /**
+ * Lanza error de autenticación si Django rechaza la sesión.
+ *
+ * @param {Response} response - Respuesta HTTP.
+ * @param {unknown} responseData - Body parseado.
+ * @returns {void}
+ */
+function assertAuthenticatedResponse(response, responseData) {
+  if (response.status !== 401 && response.status !== 403) {
+    return;
+  }
+
+  throw new Error(
+    responseData?.detail || responseData?.message || AUTH_ERROR_MESSAGE,
+  );
+}
+
+/**
+ * Notifica a los componentes cliente que cambió un incidente.
+ *
+ * @returns {void}
+ */
+function notifyIncidentUpdated() {
+  if (typeof window === "undefined") return;
+
+  window.dispatchEvent(new CustomEvent("opscore-incident-updated"));
+}
+
+/**
  * Adapta un reporte Django al modelo usado por el frontend.
+ *
+ * @param {Record<string, unknown>} reporte - Reporte devuelto por Django.
+ * @returns {object} Incidente normalizado.
  */
 function mapReporteToIncident(reporte) {
   return {
@@ -466,6 +484,9 @@ function mapReporteToIncident(reporte) {
  *
  * Si el usuario eligió un tipo real del catálogo, enviamos `tipo_incidente`.
  * Si el usuario eligió "Otro", enviamos `otro_tipo`.
+ *
+ * @param {object} incidentData - Datos del formulario.
+ * @returns {object} Payload para Django.
  */
 function mapIncidentToReportePayload(incidentData) {
   const payload = {
@@ -487,8 +508,12 @@ function mapIncidentToReportePayload(incidentData) {
 
   return payload;
 }
+
 /**
  * Adapta un usuario Django a una opción asignable.
+ *
+ * @param {Record<string, unknown>} user - Usuario Django.
+ * @returns {object} Usuario normalizado.
  */
 function mapUsuarioToAssignableUser(user) {
   return {
@@ -504,6 +529,9 @@ function mapUsuarioToAssignableUser(user) {
 
 /**
  * Adapta un tipo de incidente Django a una opción usable por el formulario.
+ *
+ * @param {Record<string, unknown>} type - Tipo de incidente Django.
+ * @returns {{ id: string, name: string, description: string, raw: object }} Tipo normalizado.
  */
 function mapTipoIncidenteToOption(type) {
   return {
@@ -516,6 +544,9 @@ function mapTipoIncidenteToOption(type) {
 
 /**
  * Mapea prioridad Django a label frontend.
+ *
+ * @param {string} priority - Prioridad backend.
+ * @returns {string} Prioridad legible.
  */
 function mapPriorityFromApi(priority) {
   return PRIORITY_FROM_API[priority] || priority || "Sin prioridad";
@@ -523,6 +554,9 @@ function mapPriorityFromApi(priority) {
 
 /**
  * Mapea prioridad frontend a valor Django.
+ *
+ * @param {string} priority - Prioridad frontend.
+ * @returns {string} Prioridad backend.
  */
 function mapPriorityToApi(priority) {
   return PRIORITY_TO_API[priority] || priority;
@@ -530,6 +564,9 @@ function mapPriorityToApi(priority) {
 
 /**
  * Mapea estado Django a label frontend.
+ *
+ * @param {string} status - Estado backend.
+ * @returns {string} Estado legible.
  */
 function mapStatusFromApi(status) {
   return STATUS_FROM_API[status] || status || "Sin estado";
@@ -537,6 +574,9 @@ function mapStatusFromApi(status) {
 
 /**
  * Mapea turno Django a label frontend.
+ *
+ * @param {string} shift - Turno backend.
+ * @returns {string} Turno legible.
  */
 function mapShiftFromApi(shift) {
   return SHIFT_FROM_API[shift] || shift || "";
@@ -544,6 +584,9 @@ function mapShiftFromApi(shift) {
 
 /**
  * Mapea turno frontend a valor Django.
+ *
+ * @param {string} shift - Turno frontend.
+ * @returns {string} Turno backend.
  */
 function mapShiftToApi(shift) {
   return SHIFT_TO_API[shift] || shift;
@@ -551,6 +594,9 @@ function mapShiftToApi(shift) {
 
 /**
  * Mapea área visible en frontend al ID real cargado en Django.
+ *
+ * @param {string | number} area - Área seleccionada.
+ * @returns {number} ID de área Django.
  */
 function mapAreaToApiId(area) {
   if (typeof area === "number") return area;
@@ -572,6 +618,9 @@ function mapAreaToApiId(area) {
 
 /**
  * Devuelve un nombre auxiliar si el backend no manda area_nombre.
+ *
+ * @param {number | null | undefined} areaId - ID del área.
+ * @returns {string} Nombre del área.
  */
 function getFallbackAreaName(areaId) {
   const matchedEntry = Object.entries(AREA_ID_BY_LABEL).find(
@@ -583,9 +632,12 @@ function getFallbackAreaName(areaId) {
 
 /**
  * Intenta extraer un mensaje legible de errores DRF.
+ *
+ * @param {unknown} responseData - Body de error.
+ * @returns {string | null} Mensaje legible.
  */
 function getApiErrorMessage(responseData) {
-  if (!responseData) return null;
+  if (!responseData || typeof responseData !== "object") return null;
 
   if (typeof responseData.detail === "string") return responseData.detail;
   if (typeof responseData.message === "string") return responseData.message;
@@ -609,6 +661,9 @@ function getApiErrorMessage(responseData) {
 
 /**
  * Lee JSON de una respuesta HTTP sin romper si el body viene vacío.
+ *
+ * @param {Response} response - Respuesta fetch.
+ * @returns {Promise<unknown | null>} JSON parseado o null.
  */
 async function safelyReadJson(response) {
   try {

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -14,10 +13,12 @@ const initialFormState = {
 };
 
 /**
- * Formulario de login conectado a la API real de Django.
+ * Formulario de login conectado a Django mediante cookies HttpOnly.
  *
- * Hace POST contra `/api/auth/login/`, guarda access/refresh token y usuario
- * en localStorage, y redirige al dashboard si la autenticación fue exitosa.
+ * El frontend no guarda access ni refresh token. El backend setea las cookies
+ * y el frontend cachea únicamente datos no sensibles del usuario para pintar UI.
+ *
+ * @returns {JSX.Element} Formulario de autenticación.
  */
 export default function LoginForm() {
   const router = useRouter();
@@ -29,6 +30,9 @@ export default function LoginForm() {
 
   /**
    * Actualiza campos controlados del formulario.
+   *
+   * @param {React.ChangeEvent<HTMLInputElement>} event - Evento del input.
+   * @returns {void}
    */
   function handleChange(event) {
     const { name, value, checked, type } = event.target;
@@ -47,7 +51,9 @@ export default function LoginForm() {
   }
 
   /**
-   * Valida el formulario antes de llamar a la API.
+   * Valida campos mínimos antes de llamar a la API.
+   *
+   * @returns {{ email?: string, password?: string }} Errores de formulario.
    */
   function validateForm() {
     const newErrors = {};
@@ -71,6 +77,9 @@ export default function LoginForm() {
 
   /**
    * Ejecuta login real contra Django.
+   *
+   * @param {React.FormEvent<HTMLFormElement>} event - Evento submit.
+   * @returns {Promise<void>}
    */
   async function handleSubmit(event) {
     event.preventDefault();
@@ -95,6 +104,7 @@ export default function LoginForm() {
       saveAuthSession(authSession);
 
       router.push("/dashboard");
+      router.refresh();
     } catch (error) {
       setErrorMessage(
         error?.message || "No se pudo iniciar sesión. Intentá nuevamente.",
@@ -105,7 +115,12 @@ export default function LoginForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+    <form
+      onSubmit={handleSubmit}
+      className="space-y-5"
+      noValidate
+      aria-describedby={errorMessage ? "login-error" : undefined}
+    >
       <div className="form-group">
         <label htmlFor="email" className="form-label">
           Email
@@ -176,12 +191,13 @@ export default function LoginForm() {
         </label>
 
         <span className="text-sm font-medium text-(--text-muted)">
-          Auth real conectada
+          Cookies HttpOnly
         </span>
       </div>
 
       {errorMessage ? (
         <div
+          id="login-error"
           className="rounded-md border border-[rgba(176,42,55,0.28)] bg-[rgba(176,42,55,0.08)] px-4 py-3 text-sm font-bold leading-6 text-(--status-critical)"
           role="alert"
         >
@@ -197,7 +213,6 @@ export default function LoginForm() {
         >
           {isSubmitting ? "Ingresando..." : "Ingresar"}
         </button>
-
       </div>
     </form>
   );

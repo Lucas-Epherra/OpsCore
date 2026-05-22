@@ -3,8 +3,10 @@ import IncidentForm from "@/components/incidents/IncidentForm";
 /**
  * Página para crear un nuevo incidente.
  *
- * La lógica del formulario vive en un componente separado para mantener limpia
- * la ruta y facilitar futuras integraciones con backend.
+ * La ruta mantiene estructura server-first. La creación real vive en
+ * IncidentForm porque requiere interacción del usuario y cookies HttpOnly.
+ *
+ * @returns {JSX.Element} Página de creación de incidente.
  */
 export default function NewIncidentPage() {
   return (
@@ -16,9 +18,8 @@ export default function NewIncidentPage() {
           <h1 className="page-title">Reportar incidente</h1>
 
           <p className="page-description">
-            Registrá una falla, accidente o desvío operativo. Esta versión usa
-            validación local y deja preparado el objeto para conectarlo a una
-            API.
+            Registrá una falla, accidente o desvío operativo. El reporte se
+            guarda en el backend y queda disponible para seguimiento.
           </p>
         </header>
 

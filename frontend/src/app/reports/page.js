@@ -1,18 +1,14 @@
 import ReportsClient from "@/components/reports/ReportsClient";
-import { getIncidents } from "@/lib/api";
 
 /**
  * Página inicial de reportes.
  *
- * Esta pantalla apunta a mostrar análisis operativo:
- * prioridades, tipos de incidentes, áreas afectadas y tasa de cierre.
+ * La ruta queda como Server Component. La lectura autenticada de incidentes
+ * ocurre dentro de ReportsClient desde el navegador usando cookies HttpOnly.
  *
- * La lectura inicial pasa por lib/api.js para evitar que la página dependa
- * directamente de mock data.
+ * @returns {JSX.Element} Página de reportes.
  */
-export default async function ReportsPage() {
-  const incidents = await getIncidents();
-
+export default function ReportsPage() {
   return (
     <main className="app-page">
       <section className="page-container">
@@ -27,7 +23,7 @@ export default async function ReportsPage() {
           </p>
         </header>
 
-        <ReportsClient initialIncidents={incidents} />
+        <ReportsClient initialIncidents={[]} />
       </section>
     </main>
   );
