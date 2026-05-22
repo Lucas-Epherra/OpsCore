@@ -2,34 +2,43 @@ const AUTH_STORAGE_KEY = "opscore-auth-session";
 
 /**
  * Verifica si el código está corriendo en navegador.
+ *
+ * @returns {boolean} True si existe window.
  */
 function isBrowser() {
   return typeof window !== "undefined";
 }
 
 /**
- * Guarda la sesión autenticada devuelta por Django.
+ * Guarda únicamente datos no sensibles del usuario autenticado.
  *
- * Para el MVP usamos localStorage. No es la opción más segura para producción,
- * pero permite avanzar con integración real mientras backend define la estrategia final.
+ * Con cookies HttpOnly, los tokens no se guardan en localStorage.
+ *
+ * @param {{ user: { id: string, name: string, email: string, role: string, areaId?: number | null, areaName?: string | null } }} session - Sesión visual.
+ * @param {{ notify?: boolean }} options - Opciones de notificación.
+ * @returns {void}
  */
-export function saveAuthSession({ access, refresh, user }) {
+export function saveAuthSession({ user }, options = {}) {
   if (!isBrowser()) return;
+
+  const { notify = true } = options;
 
   localStorage.setItem(
     AUTH_STORAGE_KEY,
     JSON.stringify({
-      access,
-      refresh,
       user,
     }),
   );
 
-  window.dispatchEvent(new CustomEvent("opscore-auth-updated"));
+  if (notify) {
+    notifyAuthUpdated();
+  }
 }
 
 /**
- * Obtiene la sesión guardada.
+ * Obtiene la sesión visual guardada localmente.
+ *
+ * @returns {{ user?: { id: string, name: string, email: string, role: string, areaId?: number | null, areaName?: string | null } } | null} Sesión local.
  */
 export function getAuthSession() {
   if (!isBrowser()) return null;
@@ -42,25 +51,31 @@ export function getAuthSession() {
 }
 
 /**
- * Obtiene el access token actual.
+ * Mantiene compatibilidad temporal con imports viejos.
+ *
+ * Con cookies HttpOnly, el frontend no puede leer access token.
+ *
+ * @returns {null} Siempre null.
  */
 export function getAccessToken() {
-  const session = getAuthSession();
-
-  return session?.access || null;
+  return null;
 }
 
 /**
- * Obtiene el refresh token actual.
+ * Mantiene compatibilidad temporal con imports viejos.
+ *
+ * Con cookies HttpOnly, el frontend no puede leer refresh token.
+ *
+ * @returns {null} Siempre null.
  */
 export function getRefreshToken() {
-  const session = getAuthSession();
-
-  return session?.refresh || null;
+  return null;
 }
 
 /**
- * Obtiene el usuario autenticado actual.
+ * Obtiene el usuario cacheado para pintar UI.
+ *
+ * @returns {{ id: string, name: string, email: string, role: string, areaId?: number | null, areaName?: string | null } | null} Usuario local.
  */
 export function getAuthUser() {
   const session = getAuthSession();
@@ -69,18 +84,43 @@ export function getAuthUser() {
 }
 
 /**
- * Elimina la sesión local.
+ * Limpia la sesión visual local.
+ *
+ * No limpia cookies. Para eso debe usarse `logoutUser`.
+ *
+ * @param {{ notify?: boolean }} options - Opciones de notificación.
+ * @returns {void}
  */
-export function clearAuthSession() {
+export function clearAuthSession(options = {}) {
   if (!isBrowser()) return;
 
+  const { notify = true } = options;
+
   localStorage.removeItem(AUTH_STORAGE_KEY);
-  window.dispatchEvent(new CustomEvent("opscore-auth-updated"));
+
+  if (notify) {
+    notifyAuthUpdated();
+  }
 }
 
 /**
- * Indica si existe una sesión local.
+ * Indica si existe un usuario cacheado localmente.
+ *
+ * No reemplaza la validación real contra `/api/auth/me/`.
+ *
+ * @returns {boolean} True si hay usuario local.
  */
 export function hasAuthSession() {
-  return Boolean(getAccessToken());
+  return Boolean(getAuthUser());
+}
+
+/**
+ * Notifica a los componentes cliente que cambió el estado de sesión.
+ *
+ * @returns {void}
+ */
+export function notifyAuthUpdated() {
+  if (!isBrowser()) return;
+
+  window.dispatchEvent(new CustomEvent("opscore-auth-updated"));
 }

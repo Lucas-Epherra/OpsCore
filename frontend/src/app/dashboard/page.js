@@ -1,24 +1,20 @@
 import Link from "next/link";
 
 import DashboardClient from "@/components/dashboard/DashboardClient";
-import { getIncidents } from "@/lib/api";
 
 /**
  * Página principal de métricas operativas.
  *
- * Esta pantalla muestra una vista general del estado de los incidentes:
- * total, abiertos, en proceso, cerrados e incidentes recientes.
+ * La ruta queda como Server Component, pero la lectura autenticada de reportes
+ * ocurre dentro de DashboardClient desde el navegador, usando cookies HttpOnly.
  *
- * La lectura inicial pasa por lib/api.js para evitar que la página dependa
- * directamente de mock data.
+ * @returns {JSX.Element} Página de dashboard.
  */
-export default async function DashboardPage() {
-  const incidents = await getIncidents();
-
+export default function DashboardPage() {
   return (
     <main className="app-page">
       <section className="page-container">
-        <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <header className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
           <div>
             <p className="page-eyebrow">Dashboard</p>
 
@@ -30,15 +26,12 @@ export default async function DashboardPage() {
             </p>
           </div>
 
-          <Link
-            href="/incidents/new"
-            className="inline-flex min-h-12 items-center justify-center rounded-2xl bg-orange-500 px-6 py-3 text-base font-black text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-orange-600 focus:outline-none focus:ring-4 focus:ring-orange-200"
-          >
+          <Link href="/incidents/new" className="btn-primary w-fit">
             Nuevo incidente
           </Link>
         </header>
 
-        <DashboardClient initialIncidents={incidents} />
+        <DashboardClient initialIncidents={[]} />
       </section>
     </main>
   );
