@@ -12,17 +12,20 @@ import { formatDate } from "@/utils/formatDate";
  * Conecta contra Django:
  * PATCH /api/reportes/:id/resolver/
  *
- * El backend permite esta acción al técnico asignado.
+ * Este componente debe renderizarse solo cuando el rol actual tenga permiso
+ * visual para resolver. La seguridad real igualmente vive en backend.
  */
 export default function CloseIncidentForm({
   incidentId,
   currentStatus = INCIDENT_STATUS.OPEN,
   currentResolvedAt = null,
+  currentResolutionNote = "",
 }) {
   const [status, setStatus] = useState(currentStatus);
   const [resolvedAt, setResolvedAt] = useState(currentResolvedAt);
   const [resolutionNote, setResolutionNote] = useState("");
-  const [savedResolutionNote, setSavedResolutionNote] = useState("");
+  const [savedResolutionNote, setSavedResolutionNote] =
+    useState(currentResolutionNote);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
@@ -33,7 +36,8 @@ export default function CloseIncidentForm({
   useEffect(() => {
     setStatus(currentStatus);
     setResolvedAt(currentResolvedAt);
-  }, [currentStatus, currentResolvedAt]);
+    setSavedResolutionNote(currentResolutionNote);
+  }, [currentStatus, currentResolvedAt, currentResolutionNote]);
 
   /**
    * Cierra el reporte mediante API real.

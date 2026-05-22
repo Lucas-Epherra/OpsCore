@@ -6,17 +6,24 @@ import { useCallback, useEffect, useState } from "react";
 import AssignTechnicianForm from "@/components/incidents/AssignTechnicianForm";
 import CloseIncidentForm from "@/components/incidents/CloseIncidentForm";
 import StatusBadge from "@/components/incidents/StatusBadge";
+import { useAuthSession } from "@/hooks/useAuthSession";
 import { getIncidentById } from "@/lib/api";
+import {
+  canAssignIncident,
+  canResolveIncident,
+  getRoleLabel,
+} from "@/lib/rolePermissions";
 import { formatDate } from "@/utils/formatDate";
 
 /**
  * Detalle cliente de un incidente.
  *
- * Lee el detalle desde `lib/api.js`, manteniendo la UI desacoplada del origen
- * de datos real. Actualmente Django expone el detalle como:
- * GET /api/reportes/:id/
+ * Lee el detalle desde `lib/api.js`, mantiene la UI desacoplada del origen
+ * de datos real y aplica permisos visuales según el rol autenticado.
  */
 export default function IncidentDetailClient({ incidentId }) {
+  const session = useAuthSession();
+
   const [incident, setIncident] = useState(null);
   const [hasLoaded, setHasLoaded] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -48,11 +55,13 @@ export default function IncidentDetailClient({ incidentId }) {
     syncIncidentState();
 
     window.addEventListener("opscore-incident-updated", syncIncidentState);
+    window.addEventListener("opscore-auth-updated", syncIncidentState);
     window.addEventListener("storage", syncIncidentState);
     window.addEventListener("focus", syncIncidentState);
 
     return () => {
       window.removeEventListener("opscore-incident-updated", syncIncidentState);
+      window.removeEventListener("opscore-auth-updated", syncIncidentState);
       window.removeEventListener("storage", syncIncidentState);
       window.removeEventListener("focus", syncIncidentState);
     };
@@ -107,6 +116,11 @@ export default function IncidentDetailClient({ incidentId }) {
     );
   }
 
+  const currentUser = session?.user;
+  const userCanAssign = canAssignIncident(currentUser);
+  const userCanResolve = canResolveIncident(currentUser, incident);
+  const currentRoleLabel = getRoleLabel(currentUser?.role);
+
   return (
     <section className="page-container space-y-8">
       <Link href="/incidents" className="btn-secondary w-fit">
@@ -121,12 +135,6 @@ export default function IncidentDetailClient({ incidentId }) {
             <h1 className="page-title">{incident.title}</h1>
 
             <p className="page-description">{incident.description}</p>
-
-            {incident.isLocalOnly ? (
-              <p className="mt-4 inline-flex rounded-xs border border-[rgba(65,90,119,0.28)] bg-[rgba(65,90,119,0.1)] px-3 py-1 text-sm font-bold text-[#263d5c]">
-                Incidente creado localmente
-              </p>
-            ) : null}
           </div>
 
           <div className="shrink-0">
@@ -178,17 +186,32 @@ export default function IncidentDetailClient({ incidentId }) {
         ) : null}
       </article>
 
-      <AssignTechnicianForm
-        incidentId={incident.id}
-        currentAssignedTo={incident.assignedTo}
-        currentStatus={incident.status}
-      />
+      {userCanAssign ? (
+        <AssignTechnicianForm
+          incidentId={incident.id}
+          currentAssignedTo={incident.assignedTo}
+          currentStatus={incident.status}
+        />
+      ) : (
+        <PermissionNotice
+          title="Asignación no disponible"
+          message={`Tu rol actual (${currentRoleLabel}) no tiene permisos para asignar técnicos.`}
+        />
+      )}
 
-      <CloseIncidentForm
-        incidentId={incident.id}
-        currentStatus={incident.status}
-        currentResolvedAt={incident.resolvedAt}
-      />
+      {userCanResolve ? (
+        <CloseIncidentForm
+          incidentId={incident.id}
+          currentStatus={incident.status}
+          currentResolvedAt={incident.resolvedAt}
+          currentResolutionNote={incident.resolutionNote}
+        />
+      ) : (
+        <PermissionNotice
+          title="Cierre no disponible"
+          message={`Tu rol actual (${currentRoleLabel}) no tiene permisos para cerrar este incidente.`}
+        />
+      )}
     </section>
   );
 }
@@ -207,5 +230,22 @@ function DetailItem({ label, value }) {
         {value || "Sin información"}
       </p>
     </div>
+  );
+}
+
+/**
+ * Aviso visual para acciones bloqueadas por rol.
+ */
+function PermissionNotice({ title, message }) {
+  return (
+    <section className="rounded-md border border-(--border-muted) bg-(--surface-soft) p-6">
+      <p className="page-eyebrow">Permisos</p>
+
+      <h2 className="text-xl font-bold text-(--text-primary)">{title}</h2>
+
+      <p className="mt-2 text-sm leading-6 text-(--text-muted)">
+        {message}
+      </p>
+    </section>
   );
 }

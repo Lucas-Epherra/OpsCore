@@ -13,6 +13,9 @@ import { INCIDENT_STATUS } from "@/lib/incidentStorage";
  *
  * Conecta contra Django:
  * PATCH /api/reportes/:id/asignar/
+ *
+ * Este componente debe renderizarse solo cuando el rol actual tenga permiso
+ * visual para asignar. La seguridad real igualmente vive en backend.
  */
 export default function AssignTechnicianForm({
   incidentId,
@@ -171,7 +174,7 @@ export default function AssignTechnicianForm({
 
         {successMessage ? (
           <div
-            className="rounded-md border border-[rgba(45,106,79,0.28)] bg-[rgba(45,106,79,0.08)] px-4 py-3 text-sm font-bold text-(--status-resolved)"
+            className="rounded-mdrgba(45,106,79,0.28)] bg-[rgba(45,106,79,0.08)] px-4 py-3 text-sm font-bold text-(--status-resolved)"
             role="status"
           >
             {successMessage}
