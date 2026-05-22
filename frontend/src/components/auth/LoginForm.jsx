@@ -198,9 +198,6 @@ export default function LoginForm() {
           {isSubmitting ? "Ingresando..." : "Ingresar"}
         </button>
 
-        <Link href="/dashboard" className="btn-secondary w-full justify-center">
-          Ver demo
-        </Link>
       </div>
     </form>
   );

@@ -280,7 +280,7 @@ export default function IncidentForm() {
       };
 
       setLastSubmittedIncident(submittedIncident);
-      setSuccessMessage("Incidente registrado correctamente en Django.");
+      setSuccessMessage("Incidente registrado correctamente.");
       setFormData(initialIncidentFormState);
       setErrors({});
 
