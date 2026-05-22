@@ -1,18 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
-import { closeIncident } from "@/lib/api";
-import { getIncidentUpdateById, INCIDENT_STATUS } from "@/lib/incidentStorage";
+import { resolveIncident } from "@/lib/api";
+import { INCIDENT_STATUS } from "@/lib/incidentStorage";
 import { formatDate } from "@/utils/formatDate";
 
 /**
  * Formulario para cerrar un incidente.
  *
- * Este componente representa la acción posterior a la asignación:
- * el técnico o supervisor documenta la solución aplicada y cierra el caso.
+ * Conecta contra Django:
+ * PATCH /api/reportes/:id/resolver/
  *
- * La persistencia de la acción queda delegada en lib/api.js.
+ * El backend permite esta acción al técnico asignado.
  */
 export default function CloseIncidentForm({
   incidentId,
@@ -22,74 +22,64 @@ export default function CloseIncidentForm({
   const [status, setStatus] = useState(currentStatus);
   const [resolvedAt, setResolvedAt] = useState(currentResolvedAt);
   const [resolutionNote, setResolutionNote] = useState("");
+  const [savedResolutionNote, setSavedResolutionNote] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
 
   /**
-   * Carga el estado local del incidente.
-   *
-   * Se usa tanto al montar el componente como cuando otro componente
-   * de la pantalla dispara el evento "opscore-incident-updated".
+   * Sincroniza props externas cuando cambia el incidente renderizado.
    */
-  const syncIncidentState = useCallback(() => {
-    const savedIncident = getIncidentUpdateById(incidentId);
-
-    if (!savedIncident) return;
-
-    setStatus(savedIncident.status || currentStatus);
-    setResolvedAt(savedIncident.resolvedAt || currentResolvedAt);
-    setResolutionNote(savedIncident.resolutionNote || "");
-  }, [incidentId, currentResolvedAt, currentStatus]);
-
   useEffect(() => {
-    syncIncidentState();
-
-    function handleIncidentUpdated(event) {
-      if (event.detail?.incidentId !== incidentId) return;
-
-      syncIncidentState();
-    }
-
-    window.addEventListener("opscore-incident-updated", handleIncidentUpdated);
-
-    return () => {
-      window.removeEventListener(
-        "opscore-incident-updated",
-        handleIncidentUpdated,
-      );
-    };
-  }, [incidentId, syncIncidentState]);
+    setStatus(currentStatus);
+    setResolvedAt(currentResolvedAt);
+  }, [currentStatus, currentResolvedAt]);
 
   /**
-   * Envía la nota de resolución mediante la capa de API temporal.
+   * Cierra el reporte mediante API real.
    */
   async function handleSubmit(event) {
     event.preventDefault();
 
     const cleanResolutionNote = resolutionNote.trim();
 
-    setErrorMessage("");
-
     if (!cleanResolutionNote) return;
 
+    setIsSubmitting(true);
+    setErrorMessage("");
+    setSuccessMessage("");
+
     try {
-      const updatedIncident = await closeIncident(
+      const updatedIncident = await resolveIncident(
         incidentId,
         cleanResolutionNote,
       );
 
       setStatus(updatedIncident.status);
       setResolvedAt(updatedIncident.resolvedAt);
-      setResolutionNote(updatedIncident.resolutionNote);
-    } catch (error) {
-      setErrorMessage(
-        error?.message || "No se pudo cerrar el incidente. Intentá nuevamente.",
+      setSavedResolutionNote(
+        updatedIncident.resolutionNote || cleanResolutionNote,
       );
+      setResolutionNote("");
+      setSuccessMessage("Reporte cerrado correctamente.");
+
+      window.dispatchEvent(
+        new CustomEvent("opscore-incident-updated", {
+          detail: {
+            incidentId,
+          },
+        }),
+      );
+    } catch (error) {
+      setErrorMessage(error?.message || "No se pudo cerrar el incidente.");
+    } finally {
+      setIsSubmitting(false);
     }
   }
 
   const isClosed = status === INCIDENT_STATUS.CLOSED;
   const canClose = status === INCIDENT_STATUS.IN_PROGRESS;
-  const isSubmitDisabled = !canClose || !resolutionNote.trim();
+  const isSubmitDisabled = !canClose || !resolutionNote.trim() || isSubmitting;
 
   return (
     <section className="panel p-6 md:p-8">
@@ -113,7 +103,7 @@ export default function CloseIncidentForm({
           </p>
 
           <p className="mt-2 text-sm leading-6 text-(--text-secondary)">
-            {resolutionNote ||
+            {savedResolutionNote ||
               "Incidente cerrado. La nota de resolución no está disponible."}
           </p>
 
@@ -132,8 +122,8 @@ export default function CloseIncidentForm({
           <p className="font-bold text-[#7a5f00]">Asignación requerida</p>
 
           <p className="mt-2 text-sm leading-6 text-(--text-secondary)">
-            Para cerrar este incidente, primero debe estar asignado a un técnico
-            y figurar en estado En proceso.
+            El incidente debe estar en estado En proceso antes de poder
+            registrarlo como cerrado.
           </p>
         </div>
       ) : null}
@@ -147,32 +137,43 @@ export default function CloseIncidentForm({
 
             <textarea
               id="resolutionNote"
-              rows={5}
+              rows="5"
               value={resolutionNote}
               onChange={(event) => {
                 setResolutionNote(event.target.value);
                 setErrorMessage("");
+                setSuccessMessage("");
               }}
-              placeholder="Ejemplo: Se reemplazó el rodamiento dañado y se verificó el funcionamiento de la cinta transportadora."
+              placeholder="Ej: Se reemplazó el sensor defectuoso, se verificó la cinta y se liberó la línea."
               className="form-control"
+              disabled={!canClose || isSubmitting}
             />
           </div>
 
           {errorMessage ? (
             <div
-              className="rounded-md border border-[rgba(220,38,38,0.28)] bg-[rgba(220,38,38,0.08)] px-4 py-3 text-sm font-medium text-(--status-critical)"
+              className="rounded-md border border-[rgba(176,42,55,0.28)] bg-[rgba(176,42,55,0.08)] px-4 py-3 text-sm font-bold text-(--status-critical)"
               role="alert"
             >
               {errorMessage}
             </div>
           ) : null}
 
+          {successMessage ? (
+            <div
+              className="rounded-md border border-[rgba(45,106,79,0.28)] bg-[rgba(45,106,79,0.08)] px-4 py-3 text-sm font-bold text-(--status-resolved)"
+              role="status"
+            >
+              {successMessage}
+            </div>
+          ) : null}
+
           <button
             type="submit"
             disabled={isSubmitDisabled}
-            className="btn-warning disabled:cursor-not-allowed disabled:border-(--border-soft) disabled:bg-(--surface-muted) disabled:text-(--text-disabled)"
+            className="btn-primary w-full justify-center disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
           >
-            Cerrar incidente
+            {isSubmitting ? "Cerrando..." : "Cerrar incidente"}
           </button>
         </form>
       ) : null}
