@@ -62,11 +62,39 @@ SIMPLE_JWT = {
 CORS_ALLOW_CREDENTIALS = True
 # permitir el frontend React
 CORS_ALLOWED_ORIGINS = [
-    "http://localhost:5173",  # Vite
-    "http://localhost:3000",  # crear el react React 
+    "http://localhost:3000",
+    "http://localhost:3001",
+    "http://localhost:5173",
     "https://s04-26-equipo-19-web-app-development-dyo6u8m9p.vercel.app",
+    "https://s04-26-equipo-19-web-app-development-ca5fdju0k.vercel.app",
+    "https://s04-26-equipo-19-web-app-dev-git-885ce8-lucas-epherras-projects.vercel.app",
 ]
 
+CORS_ALLOW_METHODS = [
+    'GET',
+    'POST',
+    'PATCH',
+    'PUT',
+    'DELETE',
+    'OPTIONS',
+]
+
+CORS_ALLOW_HEADERS = [
+    'content-type',
+    'authorization',
+    'x-csrftoken',
+]
+
+CSRF_TRUSTED_ORIGINS = [
+    "https://*.app.github.dev",
+    "https://*.github.dev",
+    "https://*.vercel.app",
+    "http://localhost:3000",
+    "http://localhost:3001",
+    "http://localhost:5173",
+    "https://localhost:8000",
+    "http://localhost:8000",
+]
 
 ROOT_URLCONF = 'config.urls'
 
