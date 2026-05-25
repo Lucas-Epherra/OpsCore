@@ -45,6 +45,7 @@ class ReporteListSerializer(serializers.ModelSerializer):
         model = Reporte
         fields = [
             'id', 'titulo', 'area_nombre', 'tipo_incidente_nombre',
+            'otro_tipo',
             'prioridad', 'estado', 'fecha_reporte',
             'reportado_por_nombre', 'asignado_a_nombre',
         ]
