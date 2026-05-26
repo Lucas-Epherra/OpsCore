@@ -4,7 +4,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import Usuario
 from .serializers import UsuarioSerializer, UsuarioCreateSerializer, UsuarioPerfilSerializer
-from .permissions import EsManager
+from .permissions import EsManager, EsSupervisorOManager
 from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework_simplejwt.tokens import RefreshToken
 from .serializers_auth import CustomTokenObtainPairSerializer
@@ -148,7 +148,7 @@ class MeView(APIView):
 
 class TecnicosDisponiblesView(generics.ListAPIView):
     serializer_class = UsuarioSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticated, EsSupervisorOManager]
 
     def get_queryset(self):
         return Usuario.objects.filter(rol='tecnico', activo=True).select_related('area')

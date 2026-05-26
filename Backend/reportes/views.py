@@ -85,14 +85,9 @@ class ReporteDetailView(generics.RetrieveAPIView):
 
 
 class AsignarReporteView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticated, EsSupervisorOManager]
 
     def patch(self, request, pk):
-        if request.user.rol not in ['supervisor', 'manager']:
-            return Response(
-                {"detail": "Solo supervisores o managers pueden asignar reportes."},
-                status=status.HTTP_403_FORBIDDEN
-            )
         try:
             reporte = Reporte.objects.get(pk=pk)
         except Reporte.DoesNotExist:
