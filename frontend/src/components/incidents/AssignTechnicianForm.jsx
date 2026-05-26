@@ -2,12 +2,8 @@
 
 import { useEffect, useState } from "react";
 
-import {
-  assignTechnicianToIncident,
-  getAssignableUsers,
-} from "@/lib/api";
-import { INCIDENT_STATUS } from "@/lib/incidentStorage";
-
+import { assignTechnicianToIncident, getAssignableUsers } from "@/lib/api";
+import { INCIDENT_STATUS } from "@/constants/incidentStatus";
 /**
  * Formulario para asignar un técnico responsable a un incidente.
  *

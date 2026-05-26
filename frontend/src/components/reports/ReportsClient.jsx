@@ -1,9 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-
 import { getIncidents } from "@/lib/api";
-import { INCIDENT_STATUS } from "@/lib/incidentStorage";
+import { INCIDENT_STATUS } from "@/constants/incidentStatus";
 
 const REQUEST_STATUS = {
   IDLE: "idle",
@@ -118,11 +117,7 @@ export default function ReportsClient({ initialIncidents }) {
 
   if (requestStatus === REQUEST_STATUS.LOADING) {
     return (
-      <section
-        className="empty-state mt-8"
-        aria-live="polite"
-        aria-busy="true"
-      >
+      <section className="empty-state mt-8" aria-live="polite" aria-busy="true">
         <p className="text-sm">Cargando reportes operativos...</p>
       </section>
     );
@@ -218,9 +213,7 @@ function MetricCard({ label, value, helper, tone = "neutral" }) {
         {label}
       </p>
 
-      <p className="mt-3 text-3xl font-black text-(--text-primary)">
-        {value}
-      </p>
+      <p className="mt-3 text-3xl font-black text-(--text-primary)">{value}</p>
 
       <p className="mt-2 text-sm leading-6 text-(--text-muted)">{helper}</p>
     </article>
@@ -239,9 +232,7 @@ function InsightPanel({ title, description, entries, emptyMessage }) {
       <div>
         <p className="page-eyebrow">Lectura operativa</p>
 
-        <h2 className="text-xl font-black text-(--text-primary)">
-          {title}
-        </h2>
+        <h2 className="text-xl font-black text-(--text-primary)">{title}</h2>
 
         <p className="mt-2 text-sm leading-6 text-(--text-muted)">
           {description}
