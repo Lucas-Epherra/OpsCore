@@ -50,9 +50,7 @@ class ReporteListCreateView(generics.ListCreateAPIView):
             return qs.filter(reportado_por=user)
         if user.rol == 'tecnico':
             return qs.filter(asignado_a=user)
-        if user.rol == 'supervisor':
-            return qs.filter(area=user.area)
-        # manager ve todo
+        # supervisor y manager ven todo
         return qs.all()
 
     def perform_create(self, serializer):
