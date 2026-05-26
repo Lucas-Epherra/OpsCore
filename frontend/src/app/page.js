@@ -63,8 +63,8 @@ export default function HomePage() {
             />
 
             <FeatureItem
-              title="Próximo paso"
-              description="Conectar reportes e incidentes reales usando el access token de la sesión."
+              title="Trazabilidad operativa"
+              description="Los incidentes conservan estado, responsable, solución aplicada e historial de seguimiento."
             />
           </div>
         </aside>

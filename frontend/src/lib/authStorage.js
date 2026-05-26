@@ -53,7 +53,7 @@ export function getAuthSession() {
 /**
  * Mantiene compatibilidad temporal con imports viejos.
  *
- * Con cookies HttpOnly, el frontend no puede leer access token.
+ * Con cookies HttpOnly, el frontend no lee credenciales sensibles.
  *
  * @returns {null} Siempre null.
  */
@@ -64,7 +64,7 @@ export function getAccessToken() {
 /**
  * Mantiene compatibilidad temporal con imports viejos.
  *
- * Con cookies HttpOnly, el frontend no puede leer refresh token.
+ * Con cookies HttpOnly, el frontend no lee credenciales sensibles.
  *
  * @returns {null} Siempre null.
  */

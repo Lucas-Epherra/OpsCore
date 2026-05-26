@@ -299,12 +299,12 @@ export default function Sidebar() {
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-base font-black text-(--text-primary)">
-                Sprint 1
+                MVP Release
               </p>
 
               <p className="mt-3 text-sm leading-6 text-(--text-muted)">
-                Base visual, rutas principales, componentes compartidos y
-                conexión inicial con autenticación real del backend.
+                Creación, asignación, resolución y trazabilidad conectadas al
+                backend real.
               </p>
             </div>
 

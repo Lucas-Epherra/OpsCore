@@ -197,7 +197,7 @@ export default function DashboardClient({ initialIncidents }) {
             <p>• Login real conectado</p>
             <p>• Lectura de reportes vía API</p>
             <p>• Métricas calculadas desde datos sincronizados</p>
-            <p>• Próximo paso: creación y acciones reales</p>
+            <p>• Creación, asignación y resolución de incidentes activas</p>
           </div>
         </aside>
       </section>
