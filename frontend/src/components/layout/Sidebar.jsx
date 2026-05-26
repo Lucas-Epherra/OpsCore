@@ -6,13 +6,25 @@ import { usePathname } from "next/navigation";
 import AuthSessionBadge from "@/components/auth/AuthSessionBadge";
 import LogoutButton from "@/components/auth/LogoutButton";
 import { useAuthSession } from "@/hooks/useAuthSession";
+import {
+  canViewReports,
+  getRoleLabel,
+  normalizeRole,
+} from "@/lib/rolePermissions";
+
+const NAV_PERMISSIONS = {
+  ALL_AUTHENTICATED: "all_authenticated",
+  CREATE_INCIDENT: "create_incident",
+  VIEW_REPORTS: "view_reports",
+};
+
+const CREATE_INCIDENT_ROUTE_ROLES = ["operador", "admin"];
 
 /**
  * Navegación principal del MVP.
  *
- * Centralizamos los items para que la navegación sea fácil de mantener.
- * Si más adelante agregamos roles o nuevas vistas, se modifica este array
- * sin tocar la estructura principal del componente.
+ * Cada item declara su permiso de visibilidad para evitar mostrar accesos
+ * que no corresponden al rol autenticado.
  */
 const navItems = [
   {
@@ -20,12 +32,14 @@ const navItems = [
     href: "/dashboard",
     description: "Resumen operativo",
     tag: "Home",
+    permission: NAV_PERMISSIONS.ALL_AUTHENTICATED,
   },
   {
     label: "Incidentes",
     href: "/incidents",
     description: "Listado y seguimiento",
     tag: "Flow",
+    permission: NAV_PERMISSIONS.ALL_AUTHENTICATED,
   },
   {
     label: "Reportar incidente",
@@ -33,12 +47,14 @@ const navItems = [
     description: "Formulario mobile-first",
     tag: "New",
     isAction: true,
+    permission: NAV_PERMISSIONS.CREATE_INCIDENT,
   },
   {
     label: "Reportes",
     href: "/reports",
     description: "Causas y métricas",
     tag: "Data",
+    permission: NAV_PERMISSIONS.VIEW_REPORTS,
   },
 ];
 
@@ -49,7 +65,9 @@ const navItems = [
  * - /incidents/new pertenece a "Reportar incidente".
  * - /incidents y /incidents/[id] pertenecen a "Incidentes".
  *
- * Normalizamos la ruta para evitar errores con barras finales.
+ * @param {string} pathname - Ruta actual.
+ * @param {string} href - Ruta del item.
+ * @returns {boolean} True si el item está activo.
  */
 function isNavItemActive(pathname, href) {
   const normalizedPathname = pathname.replace(/\/$/, "");
@@ -81,170 +99,249 @@ function isNavItemActive(pathname, href) {
 }
 
 /**
+ * Determina si el usuario puede ver el acceso a crear incidentes.
+ *
+ * Regla de navegación esperada:
+ * - operador puede reportar.
+ * - admin ve todo.
+ *
+ * @param {{ role?: string } | null} user - Usuario autenticado.
+ * @returns {boolean} True si puede ver el link de creación.
+ */
+function canViewCreateIncidentRoute(user) {
+  const role = normalizeRole(user?.role);
+
+  return CREATE_INCIDENT_ROUTE_ROLES.includes(role);
+}
+
+/**
+ * Determina si un item de navegación debe mostrarse para el usuario actual.
+ *
+ * @param {{ permission: string }} item - Item de navegación.
+ * @param {{ role?: string } | null} user - Usuario autenticado.
+ * @returns {boolean} True si el item debe mostrarse.
+ */
+function canViewNavItem(item, user) {
+  if (!user) return false;
+
+  if (item.permission === NAV_PERMISSIONS.ALL_AUTHENTICATED) {
+    return true;
+  }
+
+  if (item.permission === NAV_PERMISSIONS.CREATE_INCIDENT) {
+    return canViewCreateIncidentRoute(user);
+  }
+
+  if (item.permission === NAV_PERMISSIONS.VIEW_REPORTS) {
+    return canViewReports(user);
+  }
+
+  return false;
+}
+
+/**
  * Sidebar principal de OpsCore.
  *
- * Muestra navegación, estado del MVP y, cuando existe sesión real,
+ * Muestra navegación filtrada por rol, estado del MVP y, cuando existe sesión,
  * información del usuario autenticado junto con la acción de logout.
+ *
+ * @returns {JSX.Element} Sidebar de navegación.
  */
 export default function Sidebar() {
   const pathname = usePathname();
   const authSession = useAuthSession();
-  const hasActiveSession = Boolean(authSession?.user);
+
+  const user = authSession?.user || null;
+  const hasActiveSession = Boolean(user);
+
+  const visibleNavItems = navItems.filter((item) => {
+    return canViewNavItem(item, user);
+  });
 
   return (
-    <aside className="hidden w-72 shrink-0 border-r border-(--border-muted) bg-(--surface) py-5 md:block">
-      <div className="sticky top-5">
-        {/* Brand / Producto */}
-        <div className="rounded-md border border-(--border-muted) bg-(--surface-elevated) p-4 shadow-(--shadow-card)">
+    <aside
+      className="w-full shrink-0 lg:w-[18rem]"
+      aria-label="Panel lateral de OpsCore"
+    >
+      <div className="space-y-4 lg:sticky lg:top-4">
+        <section className="rounded-md border border-(--border-muted) bg-(--surface) p-4 shadow-sm">
           <div className="flex items-center gap-3">
-            <div className="flex size-10 items-center justify-center rounded-sm border border-(--brand-primary) bg-(--brand-primary) text-sm font-black text-white">
+            <div
+              className="flex h-10 w-10 items-center justify-center rounded-md bg-(--brand-primary) text-sm font-black text-white"
+              aria-hidden="true"
+            >
               OC
             </div>
 
             <div>
-              <p className="text-sm font-black tracking-tight text-(--text-primary)">
+              <p className="text-base font-black leading-tight text-(--text-primary)">
                 OpsCore
               </p>
 
-              <p className="mt-0.5 text-xs font-medium text-(--text-muted)">
+              <p className="text-sm leading-tight text-(--text-muted)">
                 Incident Management
               </p>
             </div>
           </div>
 
-          <div className="mt-4 flex items-center gap-2 rounded-sm border border-(--border-muted) bg-(--surface-soft) px-3 py-2">
-            <span className="size-2 rounded-sm bg-(--status-resolved)" />
-
-            <span className="text-xs font-bold text-(--text-secondary)">
+          <div className="mt-4 rounded-md border border-(--border-muted) bg-(--surface-soft) px-3 py-2">
+            <p className="flex items-center gap-2 text-sm font-bold text-(--text-secondary)">
+              <span
+                className="h-2 w-2 rounded-full bg-(--status-resolved)"
+                aria-hidden="true"
+              />
               MVP operativo
-            </span>
+            </p>
           </div>
+        </section>
 
-          {hasActiveSession ? (
-            <div className="mt-4 space-y-3">
-              <AuthSessionBadge />
+        {hasActiveSession ? (
+          <section
+            className="rounded-md border border-(--border-muted) bg-(--surface) p-4 shadow-sm"
+            aria-label="Sesión activa"
+          >
+            <AuthSessionBadge />
+
+            <div className="mt-4">
               <LogoutButton />
             </div>
-          ) : null}
-        </div>
+          </section>
+        ) : null}
 
-        {/* Navegación */}
-        <div className="mt-6">
-          <p className="px-2 text-[0.68rem] font-black uppercase tracking-[0.2em] text-(--text-muted)">
+        <nav
+          className="rounded-md border border-(--border-muted) bg-(--surface) p-4 shadow-sm"
+          aria-label="Navegación principal"
+        >
+          <p className="mb-4 text-xs font-black uppercase tracking-[0.18em] text-(--text-muted)">
             Navegación
           </p>
 
-          <nav className="mt-3 space-y-1.5" aria-label="Navegación principal">
-            {navItems.map((item) => {
-              const isActive = isNavItemActive(pathname, item.href);
+          {authSession.isLoading ? (
+            <div className="rounded-md border border-(--border-muted) bg-(--surface-soft) p-3">
+              <p className="text-sm font-bold text-(--text-secondary)">
+                Validando sesión...
+              </p>
+            </div>
+          ) : null}
 
-              const activeBorderColor = item.isAction
-                ? "border-[var(--safety-orange)]"
-                : "border-[var(--brand-accent)]";
+          {!authSession.isLoading && !hasActiveSession ? (
+            <div className="rounded-md border border-(--border-muted) bg-(--surface-soft) p-3">
+              <p className="text-sm font-bold text-(--text-secondary)">
+                Iniciá sesión para ver la navegación del sistema.
+              </p>
+            </div>
+          ) : null}
 
-              const activeBarColor = item.isAction
-                ? "bg-[var(--safety-orange)]"
-                : "bg-[var(--brand-accent)]";
+          {hasActiveSession ? (
+            <ul className="grid gap-2">
+              {visibleNavItems.map((item) => {
+                const isActive = isNavItemActive(pathname, item.href);
 
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={isActive ? "page" : undefined}
-                  className={`group relative block overflow-hidden rounded-sm border px-3.5 py-3 transition duration-150 ${
-                    isActive
-                      ? `${activeBorderColor} bg-(--surface-muted) text-(--text-primary)`
-                      : "border-transparent text-(--text-secondary) hover:border-(--border-muted) hover:bg-(--surface-soft) hover:text-(--text-primary)"
-                  }`}
-                >
-                  {isActive && (
-                    <span
-                      className={`absolute inset-y-2 left-0 w-1 rounded-r-sm ${activeBarColor}`}
-                    />
-                  )}
+                const activeBorderColor = item.isAction
+                  ? "border-[var(--safety-orange)]"
+                  : "border-[var(--brand-accent)]";
 
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <span className="block text-sm font-black tracking-tight">
-                        {item.label}
-                      </span>
+                const activeBarColor = item.isAction
+                  ? "bg-[var(--safety-orange)]"
+                  : "bg-[var(--brand-accent)]";
 
-                      <span
-                        className={`mt-1 block text-xs leading-5 ${
-                          isActive
-                            ? "text-(--text-secondary)"
-                            : "text-(--text-muted) group-hover:text-(--text-secondary)"
-                        }`}
-                      >
-                        {item.description}
-                      </span>
-                    </div>
-
-                    <span
-                      className={`rounded-xs border px-2 py-1 text-[0.62rem] font-black uppercase tracking-wide ${
+                return (
+                  <li key={item.href}>
+                    <Link
+                      href={item.href}
+                      aria-current={isActive ? "page" : undefined}
+                      className={`group relative block rounded-md border px-4 py-3 transition hover:border-(--brand-accent) hover:bg-(--surface-soft) ${
                         isActive
-                          ? item.isAction
-                            ? "border-[rgba(232,93,4,0.28)] bg-[rgba(232,93,4,0.1)] text-[#a04003]"
-                            : "border-[rgba(65,90,119,0.28)] bg-[rgba(65,90,119,0.1)] text-[#263d5c]"
-                          : "border-(--border-muted) bg-(--surface-soft) text-(--text-muted)"
+                          ? `${activeBorderColor} bg-(--surface-muted)`
+                          : "border-transparent"
                       }`}
                     >
-                      {item.tag}
-                    </span>
-                  </div>
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
+                      {isActive ? (
+                        <span
+                          className={`absolute left-0 top-0 h-full w-1 rounded-l-md ${activeBarColor}`}
+                          aria-hidden="true"
+                        />
+                      ) : null}
 
-        {/* Bloque contextual del sprint */}
-        <div className="mt-7 rounded-md border border-(--border-muted) bg-(--surface-elevated) p-4 shadow-(--shadow-card)">
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-sm font-black text-(--text-primary)">
-              Sprint 1
-            </p>
+                      <span className="flex items-start justify-between gap-3">
+                        <span>
+                          <span className="block text-sm font-black text-(--text-primary)">
+                            {item.label}
+                          </span>
 
-            <span className="rounded-xs border border-[rgba(65,90,119,0.28)] bg-[rgba(65,90,119,0.1)] px-2.5 py-1 text-[0.65rem] font-black uppercase tracking-wide text-[#263d5c]">
+                          <span className="mt-1 block text-xs leading-5 text-(--text-muted)">
+                            {item.description}
+                          </span>
+                        </span>
+
+                        <span className="rounded border border-(--border-soft) bg-(--surface-soft) px-2 py-1 text-[0.68rem] font-black uppercase tracking-[0.08em] text-(--brand-secondary)">
+                          {item.tag}
+                        </span>
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+
+          {hasActiveSession && visibleNavItems.length === 0 ? (
+            <div className="rounded-md border border-(--border-muted) bg-(--surface-soft) p-3">
+              <p className="text-sm font-bold text-(--text-secondary)">
+                No hay accesos disponibles para el rol{" "}
+                {getRoleLabel(user?.role)}.
+              </p>
+            </div>
+          ) : null}
+        </nav>
+
+        <section className="rounded-md border border-(--border-muted) bg-(--surface) p-4 shadow-sm">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-base font-black text-(--text-primary)">
+                Sprint 1
+              </p>
+
+              <p className="mt-3 text-sm leading-6 text-(--text-muted)">
+                Base visual, rutas principales, componentes compartidos y
+                conexión inicial con autenticación real del backend.
+              </p>
+            </div>
+
+            <span className="rounded border border-(--border-soft) bg-(--surface-soft) px-3 py-1 text-xs font-black uppercase tracking-[0.08em] text-(--brand-secondary)">
               Frontend
             </span>
           </div>
 
-          <p className="mt-3 text-sm leading-6 text-(--text-muted)">
-            Base visual, rutas principales, componentes compartidos y conexión
-            inicial con autenticación real del backend.
-          </p>
-
-          <div className="mt-4 grid grid-cols-3 gap-2">
-            <div className="rounded-sm border border-(--border-muted) bg-(--surface-soft) p-2 text-center">
-              <p className="text-sm font-black text-(--text-primary)">4</p>
-
-              <p className="mt-1 text-[0.62rem] font-bold uppercase tracking-wide text-(--text-muted)">
+          <dl className="mt-4 grid grid-cols-3 gap-2">
+            <div className="rounded-md border border-(--border-muted) bg-(--surface-soft) p-3 text-center">
+              <dt className="text-[0.65rem] font-black uppercase tracking-[0.12em] text-(--text-muted)">
                 Vistas
-              </p>
+              </dt>
+              <dd className="mt-1 text-lg font-black text-(--text-primary)">
+                4
+              </dd>
             </div>
 
-            <div className="rounded-sm border border-(--border-muted) bg-(--surface-soft) p-2 text-center">
-              <p className="text-sm font-black text-(--text-primary)">
+            <div className="rounded-md border border-(--border-muted) bg-(--surface-soft) p-3 text-center">
+              <dt className="text-[0.65rem] font-black uppercase tracking-[0.12em] text-(--text-muted)">
                 API
-              </p>
-
-              <p className="mt-1 text-[0.62rem] font-bold uppercase tracking-wide text-(--text-muted)">
+              </dt>
+              <dd className="mt-1 text-lg font-black text-(--text-primary)">
                 Auth
-              </p>
+              </dd>
             </div>
 
-            <div className="rounded-sm border border-(--border-muted) bg-(--surface-soft) p-2 text-center">
-              <p className="text-sm font-black text-(--text-primary)">
+            <div className="rounded-md border border-(--border-muted) bg-(--surface-soft) p-3 text-center">
+              <dt className="text-[0.65rem] font-black uppercase tracking-[0.12em] text-(--text-muted)">
                 QA
-              </p>
-
-              <p className="mt-1 text-[0.62rem] font-bold uppercase tracking-wide text-(--text-muted)">
+              </dt>
+              <dd className="mt-1 text-lg font-black text-(--text-primary)">
                 Ready
-              </p>
+              </dd>
             </div>
-          </div>
-        </div>
+          </dl>
+        </section>
       </div>
     </aside>
   );
