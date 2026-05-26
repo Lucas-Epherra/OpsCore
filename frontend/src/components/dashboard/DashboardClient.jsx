@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import IncidentCard from "@/components/incidents/IncidentCard";
 import { getIncidents } from "@/lib/api";
 import { INCIDENT_STATUS } from "@/constants/incidentStatus";
+import AsyncState from "@/components/ui/AsyncState";
+
 /**
  * Sincroniza incidentes reales desde la capa de API.
  *
@@ -95,19 +97,32 @@ export default function DashboardClient({ initialIncidents }) {
 
   if (isLoading) {
     return (
-      <section className="empty-state mt-8">
-        <p className="text-sm">Cargando métricas del dashboard...</p>
-      </section>
+      <AsyncState
+        eyebrow="Dashboard"
+        title="Cargando información operativa"
+        description="Estamos obteniendo los incidentes reales desde el backend para actualizar las métricas del MVP."
+        variant="loading"
+        isBusy
+      />
     );
   }
 
   if (errorMessage) {
     return (
-      <section className="mt-8 rounded-md border border-[rgba(176,42,55,0.28)] bg-[rgba(176,42,55,0.08)] p-5">
-        <p className="text-sm font-bold text-(--status-critical)">
-          {errorMessage}
-        </p>
-      </section>
+      <AsyncState
+        eyebrow="Error de carga"
+        title="No se pudo cargar el dashboard"
+        description={errorMessage}
+        variant="error"
+      >
+        <button
+          type="button"
+          className="btn-secondary w-fit"
+          onClick={syncIncidentState}
+        >
+          Reintentar
+        </button>
+      </AsyncState>
     );
   }
 
@@ -155,9 +170,12 @@ export default function DashboardClient({ initialIncidents }) {
                 <IncidentCard key={incident.id} incident={incident} />
               ))
             ) : (
-              <section className="empty-state">
-                <p className="text-sm">Todavía no hay incidentes recientes.</p>
-              </section>
+              <AsyncState
+                eyebrow="Sin actividad reciente"
+                title="Todavía no hay incidentes recientes"
+                description="Cuando se registren nuevos incidentes, aparecerán en este resumen operativo."
+                variant="empty"
+              />
             )}
           </div>
         </div>

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getIncidents } from "@/lib/api";
 import { INCIDENT_STATUS } from "@/constants/incidentStatus";
+import AsyncState from "@/components/ui/AsyncState";
 
 const REQUEST_STATUS = {
   IDLE: "idle",
@@ -117,25 +118,46 @@ export default function ReportsClient({ initialIncidents }) {
 
   if (requestStatus === REQUEST_STATUS.LOADING) {
     return (
-      <section className="empty-state mt-8" aria-live="polite" aria-busy="true">
-        <p className="text-sm">Cargando reportes operativos...</p>
-      </section>
+      <AsyncState
+        eyebrow="Reportes"
+        title="Cargando reportes operativos"
+        description="Estamos calculando métricas a partir de los incidentes reales registrados en el backend."
+        variant="loading"
+        isBusy
+      />
     );
   }
-
   if (requestStatus === REQUEST_STATUS.ERROR) {
     return (
-      <section
-        className="mt-8 rounded-md border border-[rgba(176,42,55,0.28)] bg-[rgba(176,42,55,0.08)] p-5"
-        role="alert"
+      <AsyncState
+        eyebrow="Error de carga"
+        title="No se pudieron cargar los reportes"
+        description={errorMessage}
+        variant="error"
       >
-        <p className="text-sm font-bold text-(--status-critical)">
-          {errorMessage}
-        </p>
-      </section>
+        <button
+          type="button"
+          className="btn-secondary w-fit"
+          onClick={syncIncidentState}
+        >
+          Reintentar
+        </button>
+      </AsyncState>
     );
   }
-
+  if (
+    requestStatus === REQUEST_STATUS.SUCCESS &&
+    displayedIncidents.length === 0
+  ) {
+    return (
+      <AsyncState
+        eyebrow="Sin datos"
+        title="Todavía no hay reportes para analizar"
+        description="Cuando existan incidentes registrados, esta pantalla mostrará métricas por estado, área, tipo y prioridad."
+        variant="empty"
+      />
+    );
+  }
   return (
     <>
       <section className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
