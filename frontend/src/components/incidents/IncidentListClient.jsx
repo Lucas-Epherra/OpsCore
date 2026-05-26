@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import IncidentCard from "@/components/incidents/IncidentCard";
 import { getIncidents } from "@/lib/api";
+import AsyncState from "@/components/ui/AsyncState";
 
 /**
  * Sincroniza incidentes reales desde Django.
@@ -51,27 +52,43 @@ export default function IncidentListClient({ initialIncidents }) {
 
   if (isLoading) {
     return (
-      <section className="empty-state mt-8">
-        <p className="text-sm">Cargando incidentes...</p>
-      </section>
+      <AsyncState
+        eyebrow="Incidentes"
+        title="Cargando incidentes"
+        description="Estamos consultando los reportes reales desde Django."
+        variant="loading"
+        isBusy
+      />
     );
   }
 
   if (errorMessage) {
     return (
-      <section className="mt-8 rounded-md border border-[rgba(176,42,55,0.28)] bg-[rgba(176,42,55,0.08)] p-5">
-        <p className="text-sm font-bold text-(--status-critical)">
-          {errorMessage}
-        </p>
-      </section>
+      <AsyncState
+        eyebrow="Error de carga"
+        title="No se pudieron cargar los incidentes"
+        description={errorMessage}
+        variant="error"
+      >
+        <button
+          type="button"
+          className="btn-secondary w-fit"
+          onClick={syncIncidents}
+        >
+          Reintentar
+        </button>
+      </AsyncState>
     );
   }
 
   if (visibleIncidents.length === 0) {
     return (
-      <section className="empty-state mt-8">
-        <p className="text-sm">Todavía no hay incidentes cargados.</p>
-      </section>
+      <AsyncState
+        eyebrow="Sin incidentes"
+        title="Todavía no hay incidentes cargados"
+        description="Cuando un operador registre un incidente, aparecerá en este listado para su seguimiento."
+        variant="empty"
+      />
     );
   }
 

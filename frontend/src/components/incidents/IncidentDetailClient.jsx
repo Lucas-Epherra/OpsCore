@@ -14,6 +14,7 @@ import {
   getRoleLabel,
 } from "@/lib/rolePermissions";
 import { formatDate } from "@/utils/formatDate";
+import AsyncState from "@/components/ui/AsyncState";
 
 /**
  * Detalle cliente de un incidente.
@@ -67,54 +68,59 @@ export default function IncidentDetailClient({ incidentId }) {
     };
   }, [syncIncidentState]);
 
-  if (!hasLoaded) {
-    return (
-      <section className="page-container">
-        <p className="text-(--text-muted)">Cargando incidente...</p>
-      </section>
-    );
-  }
+ if (!hasLoaded) {
+  return (
+    <AsyncState
+      eyebrow="Detalle"
+      title="Cargando incidente"
+      description="Estamos obteniendo el detalle del reporte seleccionado."
+      variant="loading"
+      isBusy
+    />
+  );
+}
 
-  if (errorMessage) {
-    return (
-      <section className="page-container space-y-6">
-        <Link href="/incidents" className="btn-secondary w-fit">
-          ← Volver a incidentes
-        </Link>
+if (errorMessage) {
+  return (
+    <div className="space-y-6">
+      <Link href="/incidents" className="btn-secondary w-fit">
+        ← Volver a incidentes
+      </Link>
 
-        <article className="rounded-md border border-[rgba(176,42,55,0.3)] bg-[rgba(176,42,55,0.08)] p-6">
-          <h1 className="text-2xl font-bold text-(--text-primary)">
-            Error al cargar incidente
-          </h1>
+      <AsyncState
+        eyebrow="Error de carga"
+        title="No se pudo cargar el incidente"
+        description={errorMessage}
+        variant="error"
+      >
+        <button
+          type="button"
+          className="btn-secondary w-fit"
+          onClick={syncIncidentState}
+        >
+          Reintentar
+        </button>
+      </AsyncState>
+    </div>
+  );
+}
 
-          <p className="mt-2 text-sm leading-6 text-(--text-muted)">
-            {errorMessage}
-          </p>
-        </article>
-      </section>
-    );
-  }
+if (!incident) {
+  return (
+    <div className="space-y-6">
+      <Link href="/incidents" className="btn-secondary w-fit">
+        ← Volver a incidentes
+      </Link>
 
-  if (!incident) {
-    return (
-      <section className="page-container space-y-6">
-        <Link href="/incidents" className="btn-secondary w-fit">
-          ← Volver a incidentes
-        </Link>
-
-        <article className="rounded-md border border-[rgba(176,42,55,0.3)] bg-[rgba(176,42,55,0.08)] p-6">
-          <h1 className="text-2xl font-bold text-(--text-primary)">
-            Incidente no encontrado
-          </h1>
-
-          <p className="mt-2 text-sm leading-6 text-(--text-muted)">
-            No existe un incidente con el identificador solicitado o no está
-            disponible en la capa de datos actual.
-          </p>
-        </article>
-      </section>
-    );
-  }
+      <AsyncState
+        eyebrow="Incidente no encontrado"
+        title="No encontramos el incidente solicitado"
+        description="Puede que el reporte no exista, haya sido eliminado o no esté disponible para tu usuario actual."
+        variant="empty"
+      />
+    </div>
+  );
+}
 
   const currentUser = session?.user;
   const userCanAssign = canAssignIncident(currentUser);
