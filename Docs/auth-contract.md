@@ -2,166 +2,175 @@
 
 ## Purpose
 
-This document defines the minimum authentication contract required between the frontend and backend for the OpsCore MVP.
+This document defines the current authentication contract between the OpsCore frontend and backend.
 
-The goal is to align both teams around:
-
-- Login endpoint.
-- Session validation endpoint.
-- Logout endpoint.
-- User response structure.
-- Role names.
-- Error response format.
-- Authentication strategy.
-
-This contract is not final. Backend should review and confirm the final implementation details before frontend integration.
+The MVP already uses real authentication through the Django REST Framework backend deployed on Render. The strategy is based on backend-managed HttpOnly cookies.
 
 ---
 
 ## Current MVP Scope
 
-The frontend needs backend support for:
+The authentication layer currently supports:
 
-1. Logging in a user.
-2. Getting the currently authenticated user.
-3. Logging out a user.
-4. Identifying the user's role.
-5. Protecting private routes.
+1. Logging in a registered user.
+2. Setting backend-managed HttpOnly cookies.
+3. Getting the currently authenticated user.
+4. Logging out a user.
+5. Identifying the user's role.
+6. Protecting private frontend routes.
+7. Rendering role-based navigation and page access.
 
-Advanced permissions, password recovery, user registration and admin user management are out of scope for the first authentication integration unless backend already has them ready.
+Out of scope for the current MVP:
+
+- Public user registration.
+- Password reset.
+- Email verification.
+- Two-factor authentication.
+- User profile editing.
+- Admin user management UI.
 
 ---
 
 ## Base URL
 
-Pending backend confirmation.
-
-Recommended local backend URL:
+Production backend API:
 
 ```txt
-http://localhost:8000/api
+https://s04-26-equipo-19-web-app-development.onrender.com/api
 ```
 
-Recommended frontend environment variable:
+Frontend environment variable:
 
 ```env
-NEXT_PUBLIC_API_URL=http://localhost:8000/api
+NEXT_PUBLIC_API_URL=https://s04-26-equipo-19-web-app-development.onrender.com/api
 ```
 
 ---
 
-## Recommended Auth Strategy
+## Auth Strategy
 
-For the MVP, backend should confirm one of these strategies:
+OpsCore uses **HttpOnly cookie authentication**.
 
-### Option A — HttpOnly Cookie Session
+The backend:
 
-Recommended for web apps.
+- Validates credentials.
+- Sets authentication cookies.
+- Invalidates the session on logout.
+- Protects private API endpoints with backend permissions.
+- Returns the current user through `/api/auth/me/`.
 
-The backend stores the session/token in an HttpOnly cookie.
+The frontend:
 
-Frontend does not manually store tokens.
-
-Frontend requests should use credentials:
-
-```js
-fetch(url, {
-  credentials: "include"
-});
-```
-
-Benefits:
-
-- Safer than storing tokens in localStorage.
-- Frontend does not manually manage tokens.
-- Better fit for browser-based authentication.
-
-### Option B — JWT Token
-
-Backend returns an access token in the login response.
-
-Frontend must know:
-
-- Where to store the token.
-- How long the token is valid.
-- Whether refresh tokens exist.
-- How to refresh the session.
-- How to invalidate the token on logout.
-
-This option needs more frontend decisions and more security care.
+- Uses `credentials: "include"` in authenticated requests.
+- Does not store access tokens in `localStorage`.
+- Does not store refresh tokens in `localStorage`.
+- Does not send `Authorization: Bearer`.
+- Calls `GET /api/auth/me/` to validate session state.
+- Stores only non-sensitive user data for UI rendering when needed.
 
 ---
 
-## Recommended MVP Decision
+## Cookie Requirements
 
-For the first integration, frontend recommends:
+For production cross-origin authentication, backend must support:
 
 ```txt
-HttpOnly cookie session
+CORS_ALLOW_CREDENTIALS = True
 ```
 
-If backend cannot implement cookies, then backend should explicitly confirm JWT behavior before frontend starts integration.
+The production frontend origin must be allowed in CORS.
+
+Cookies should be:
+
+```txt
+HttpOnly
+Secure
+SameSite=None
+```
+
+when running cross-site between Vercel and Render.
+
+If CSRF protection is enabled, the production frontend origin must also be added to trusted CSRF origins.
 
 ---
 
 ## User Model
 
-Frontend expects the authenticated user object with this shape:
+Frontend expects the authenticated user to include at least:
 
 ```ts
 type AuthUser = {
-  id: string;
+  id: string | number;
   name: string;
   email: string;
   role: UserRole;
-  createdAt?: string | null;
-  updatedAt?: string | null;
+  area?: string | number | null;
+  raw?: unknown;
 };
+```
+
+Backend may return Spanish field names. The frontend normalizes the response in `frontend/src/lib/authApi.js`.
+
+Expected backend fields may include:
+
+```txt
+id
+nombre
+email
+rol
+area
+area_nombre
 ```
 
 ---
 
 ## User Roles
 
-Initial accepted roles:
+Current expected roles:
 
-```ts
-type UserRole = "operator" | "supervisor" | "manager" | "admin";
+```txt
+operador
+supervisor
+tecnico
+manager
+admin
 ```
 
-Recommended frontend labels:
+Frontend labels:
 
-```ts
-const userRoleLabels = {
-  operator: "Operador",
-  supervisor: "Supervisor",
-  manager: "Gerente de planta",
-  admin: "Administrador"
-};
+```txt
+Operador
+Supervisor
+Técnico
+Manager
+Admin
 ```
 
 ### Role Responsibilities
 
 ```txt
-operator
+operador
 - Can create incident reports.
-- Can view own or general incident list depending on backend permissions.
+- Can view allowed incident data according to backend rules.
 
 supervisor
 - Can view incidents.
 - Can assign technicians.
-- Can update incident status.
+- Can view reports.
+
+tecnico
+- Can view incidents relevant to their role.
+- Can resolve assigned incidents.
 
 manager
 - Can view dashboard and reports.
-- Can analyze operational metrics.
+- Can assign technicians if backend allows manager assignment.
 
 admin
-- Can access all core features.
-- Can manage users later if that feature is added.
+- Can access extended or full functionality depending on backend rules.
 ```
 
-For the MVP, backend should confirm whether roles are enforced or only returned as metadata.
+Backend remains the source of truth for permissions.
 
 ---
 
@@ -170,15 +179,15 @@ For the MVP, backend should confirm whether roles are enforced or only returned 
 ## 1. Login
 
 ```http
-POST /auth/login
+POST /api/auth/login/
 ```
 
 ### Request body
 
 ```json
 {
-  "email": "operator@opscore.com",
-  "password": "password123"
+  "email": "operador@opscore.com",
+  "password": "password"
 }
 ```
 
@@ -189,7 +198,7 @@ email
 password
 ```
 
-### Success response
+### Expected success behavior
 
 Status:
 
@@ -197,58 +206,42 @@ Status:
 200 OK
 ```
 
-Body:
+Backend should:
 
-```json
-{
-  "message": "Login successful",
-  "user": {
-    "id": "user-1",
-    "name": "Juan Pérez",
-    "email": "operator@opscore.com",
-    "role": "operator",
-    "createdAt": "2026-05-19T10:30:00.000Z",
-    "updatedAt": "2026-05-19T10:30:00.000Z"
-  }
-}
-```
+- Validate credentials.
+- Set HttpOnly session/auth cookies.
+- Return user data or allow immediate validation through `/api/auth/me/`.
 
-### Success response with JWT, only if backend chooses JWT
+Frontend should:
 
-If backend chooses JWT instead of HttpOnly cookies, response should include:
-
-```json
-{
-  "message": "Login successful",
-  "accessToken": "jwt-access-token",
-  "refreshToken": "jwt-refresh-token",
-  "user": {
-    "id": "user-1",
-    "name": "Juan Pérez",
-    "email": "operator@opscore.com",
-    "role": "operator",
-    "createdAt": "2026-05-19T10:30:00.000Z",
-    "updatedAt": "2026-05-19T10:30:00.000Z"
-  }
-}
-```
-
-Backend should confirm:
-
-- Whether `refreshToken` exists.
-- Token expiration time.
-- Refresh endpoint.
-- Storage strategy expected by frontend.
+1. Submit login request with `credentials: "include"`.
+2. Call `GET /api/auth/me/`.
+3. Store only non-sensitive user data for UI.
+4. Redirect to `/dashboard`.
 
 ### Invalid credentials response
 
-Status:
+Expected status:
 
 ```http
 401 Unauthorized
 ```
 
-Body:
+or:
+
+```http
+400 Bad Request
+```
+
+Expected body may include:
+
+```json
+{
+  "detail": "Invalid credentials"
+}
+```
+
+or:
 
 ```json
 {
@@ -256,59 +249,31 @@ Body:
 }
 ```
 
-### Validation error response
-
-Status:
-
-```http
-400 Bad Request
-```
-
-Body:
-
-```json
-{
-  "message": "Validation error",
-  "errors": {
-    "email": "Email is required",
-    "password": "Password is required"
-  }
-}
-```
+Frontend should extract a readable message from `detail`, `message`, or field errors.
 
 ---
 
-## 2. Get current authenticated user
+## 2. Current authenticated user
 
 ```http
-GET /auth/me
+GET /api/auth/me/
 ```
 
-This endpoint allows the frontend to know if there is an active session.
+This endpoint validates whether there is an active session.
 
-It is required for:
+Required for:
 
 - Keeping the user logged in after page refresh.
 - Protecting private routes.
 - Showing role-based UI.
-- Redirecting unauthenticated users to `/login`.
-
-### Request with cookie session
+- Redirecting unauthenticated users to `/`.
 
 Frontend request:
 
 ```js
-fetch(`${API_URL}/auth/me`, {
+fetch(`${API_URL}/auth/me/`, {
   credentials: "include"
 });
-```
-
-### Request with JWT
-
-Frontend request:
-
-```http
-Authorization: Bearer jwt-access-token
 ```
 
 ### Success response
@@ -319,18 +284,16 @@ Status:
 200 OK
 ```
 
-Body:
+Example response:
 
 ```json
 {
-  "user": {
-    "id": "user-1",
-    "name": "Juan Pérez",
-    "email": "operator@opscore.com",
-    "role": "operator",
-    "createdAt": "2026-05-19T10:30:00.000Z",
-    "updatedAt": "2026-05-19T10:30:00.000Z"
-  }
+  "id": 1,
+  "nombre": "Operador",
+  "email": "operador@opscore.com",
+  "rol": "operador",
+  "area": 5,
+  "area_nombre": "Producción"
 }
 ```
 
@@ -342,86 +305,68 @@ Status:
 401 Unauthorized
 ```
 
-Body:
+or:
 
-```json
-{
-  "message": "Unauthenticated"
-}
+```http
+403 Forbidden
 ```
+
+depending on backend behavior.
 
 ---
 
 ## 3. Logout
 
 ```http
-POST /auth/logout
+POST /api/auth/logout/
 ```
 
-This endpoint should invalidate the current session.
-
-### Request with cookie session
+This endpoint invalidates the current session.
 
 Frontend request:
 
 ```js
-fetch(`${API_URL}/auth/logout`, {
+fetch(`${API_URL}/auth/logout/`, {
   method: "POST",
   credentials: "include"
 });
 ```
 
-### Request with JWT
-
-Frontend request:
-
-```http
-Authorization: Bearer jwt-access-token
-```
-
-### Success response
-
-Status:
+Expected success response:
 
 ```http
 200 OK
 ```
 
-Body:
+Frontend should then:
 
-```json
-{
-  "message": "Logout successful"
-}
-```
+- Clear non-sensitive cached user data.
+- Redirect to `/`.
+- Prevent access to private routes.
 
-### Unauthenticated response
+---
 
-Status:
+## 4. Token refresh
 
 ```http
-401 Unauthorized
+POST /api/auth/token/refresh/
 ```
 
-Body:
+This endpoint exists for backend session/token refresh behavior if needed.
 
-```json
-{
-  "message": "Unauthenticated"
-}
-```
+Frontend should not manually store refresh tokens. Any refresh logic must preserve the HttpOnly cookie strategy.
 
 ---
 
 # Protected Routes
 
-The frontend expects these routes to be protected after real auth integration:
+Frontend protected routes:
 
 ```txt
 /dashboard
 /incidents
 /incidents/new
-/incidents/:id
+/incidents/[id]
 /reports
 ```
 
@@ -429,52 +374,59 @@ Public routes:
 
 ```txt
 /
-/login
 ```
 
-Backend should confirm whether route protection is handled only by frontend or also enforced by API permissions.
+Expected behavior:
 
-Frontend route protection is not enough for security. Backend must also protect private API endpoints.
+- Without valid session: redirect to `/`.
+- With valid session: allow access.
+- With valid session but disallowed role: show access-not-available UI or rely on backend `403`.
+
+Frontend protection improves UX but is not security by itself. Backend must protect private API endpoints.
 
 ---
 
-# Permission Matrix
+# Role-Based UI Access
 
-Initial recommended permissions:
+Expected UI access:
 
-| Feature | operator | supervisor | manager | admin |
-|---|---:|---:|---:|---:|
-| View dashboard | ✅ | ✅ | ✅ | ✅ |
-| View incidents | ✅ | ✅ | ✅ | ✅ |
-| Create incident | ✅ | ✅ | ✅ | ✅ |
-| Assign technician | ❌ | ✅ | ❌ | ✅ |
-| Close incident | ❌ | ✅ | ❌ | ✅ |
-| View reports | ❌ | ✅ | ✅ | ✅ |
-| Manage users | ❌ | ❌ | ❌ | ✅ |
+| Feature | operador | supervisor | tecnico | manager | admin |
+|---|---:|---:|---:|---:|---:|
+| View dashboard | ✅ | ✅ | ✅ | ✅ | ✅ |
+| View incidents | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Create incident | ✅ | ❌ | ❌ | ❌ | ✅ |
+| Assign technician | ❌ | ✅ | ❌ | ✅ | ✅ |
+| Resolve incident | ❌ | ❌ | ✅ | Depends backend | Depends backend |
+| View reports | ❌ | ✅ | ❌ | ✅ | ✅ |
 
-Backend should confirm if this matrix will be enforced in the MVP.
+Backend authorization remains the source of truth.
 
 ---
 
 # Error Format
 
-All auth API errors should follow this structure:
+DRF may return errors in different shapes.
+
+Common examples:
 
 ```json
 {
-  "message": "Human readable error message"
+  "detail": "Usted no tiene permiso para realizar esta acción."
 }
 ```
 
-For validation errors:
-
 ```json
 {
-  "message": "Validation error",
-  "errors": {
-    "fieldName": "Error description"
-  }
+  "email": ["Este campo es obligatorio."]
 }
+```
+
+Frontend should extract messages from:
+
+```txt
+detail
+message
+first validation field
 ```
 
 ---
@@ -493,95 +445,88 @@ For validation errors:
 
 # Frontend Integration Notes
 
-The current frontend has a visual login screen only.
+Relevant frontend files:
+
+```txt
+frontend/src/lib/authApi.js
+frontend/src/lib/authStorage.js
+frontend/src/hooks/useAuthSession.js
+frontend/src/components/auth/LoginForm.jsx
+frontend/src/components/auth/AuthRouteGuard.jsx
+frontend/src/components/auth/AuthHomeRedirect.jsx
+frontend/src/components/auth/RoleAccessGuard.jsx
+frontend/src/components/auth/LogoutButton.jsx
+frontend/src/components/auth/AuthSessionBadge.jsx
+```
 
 Current behavior:
 
-- `/login` exists.
-- Login form validates fields.
-- No real session is created.
-- No token is stored.
-- No route protection is implemented.
-- No backend auth endpoint is connected yet.
-
-Real authentication integration should only start after backend confirms:
-
-- Auth strategy.
-- Endpoint paths.
-- Request body.
-- Response body.
-- User object shape.
-- Role names.
-- Error format.
-- Route/API permission rules.
+- Login form sends credentials to the real backend.
+- Session is validated with `/api/auth/me/`.
+- Logout calls `/api/auth/logout/`.
+- Routes are guarded.
+- Sidebar navigation is filtered by role.
+- Non-sensitive user data may be cached for UI only.
+- Tokens are not stored in frontend storage.
 
 ---
 
-# Backend Notes
+# QA Checks
 
-Backend should confirm:
+Validate in DevTools:
 
-- Final auth base URL.
-- Whether auth endpoints are under `/auth`, `/api/auth`, `/api/v1/auth` or another prefix.
-- Whether authentication uses HttpOnly cookies, JWT or sessions.
-- Whether CORS credentials are enabled if using cookies.
-- Whether CSRF protection is required.
-- Whether `GET /auth/me` is available.
-- Whether logout invalidates the session server-side.
-- Whether roles are implemented in the database.
-- Whether route permissions are enforced in the backend.
-
----
-
-# Open Questions for Backend
-
-Before frontend integration, backend should answer:
-
-1. Will authentication use HttpOnly cookies, JWT or Django sessions?
-2. What is the final login endpoint?
-3. What request body does login expect?
-4. What does login return on success?
-5. What does login return on invalid credentials?
-6. Is `GET /auth/me` available?
-7. Is `POST /auth/logout` available?
-8. What user roles exist?
-9. Are roles enforced by backend permissions?
-10. Which API endpoints require authentication?
-11. Which frontend routes should be protected?
-12. Does backend require CSRF token handling?
-13. Does backend allow CORS credentials from the frontend URL?
-14. Are passwords handled only by backend?
-15. Will there be test users for frontend integration?
-
----
-
-# Out of Scope for Initial Auth Integration
-
-The following features are not required for the first authentication integration:
-
-- User registration.
-- Password reset.
-- Email verification.
-- Two-factor authentication.
-- Admin user management UI.
-- User profile editing.
-- Refresh token rotation, unless backend chooses JWT.
-- Fine-grained permissions beyond the initial role matrix.
-
-These can be added later after the basic login/logout/session flow works.
-
----
-
-# Minimum Backend Deliverable
-
-For the frontend to connect the login screen with real authentication, backend should provide at least:
+### Network
 
 ```txt
-POST /auth/login
-GET  /auth/me
-POST /auth/logout
+POST /api/auth/login/     200
+GET  /api/auth/me/        200 after login
+POST /api/auth/logout/    200 or expected backend success
 ```
 
-With JSON responses following the structures defined in this document.
+### Application → Local Storage
 
-Backend should also provide at least one test user for each available role, or at minimum one test user for the first integration.
+- No `access`.
+- No `refresh`.
+- No JWTs.
+- `opscore-auth-session`, if present, contains only non-sensitive user UI data.
+
+### Application → Cookies
+
+- Backend session cookies exist after login.
+- Cookies are HttpOnly.
+- Cookies are Secure in production.
+- Cookies use SameSite=None in production.
+- Cookies are cleared or invalidated after logout.
+
+---
+
+# Open Items
+
+The following items may still need final backend/product confirmation:
+
+1. Final CORS origins for Vercel Preview and Production domains.
+2. Final CSRF configuration if CSRF is enabled.
+3. Final production test users for all roles.
+4. Whether manager/admin can resolve incidents or only supervise.
+5. Final incident visibility by role and area.
+6. Whether technicians can only resolve assigned incidents.
+
+---
+
+# Minimum Auth Contract for Current MVP
+
+The MVP requires:
+
+```txt
+POST /api/auth/login/
+POST /api/auth/logout/
+GET  /api/auth/me/
+```
+
+and, if backend session refresh is needed:
+
+```txt
+POST /api/auth/token/refresh/
+```
+
+All authenticated requests must support cookies with `credentials: "include"`.

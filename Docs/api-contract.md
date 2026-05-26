@@ -2,712 +2,617 @@
 
 ## Purpose
 
-This document defines the minimum API contract required between the frontend and backend for the OpsCore MVP.
+This document defines the current API contract used by the OpsCore MVP.
 
-The goal is to align both teams around:
-
-- Required resources.
-- Endpoint names.
-- Request body structure.
-- Response body structure.
-- Expected status codes.
-- Data naming conventions.
-- API values vs frontend labels.
-
-This contract is not final. It should evolve as the backend implementation progresses.
+The frontend is already integrated with the real Django REST Framework backend deployed on Render. This document reflects the implemented MVP flow and should be used as the source of truth for frontend/backend alignment.
 
 ---
 
 ## Current MVP Scope
 
-The frontend needs backend support for:
+The implemented MVP supports:
 
-1. Listing incidents.
-2. Getting one incident by ID.
-3. Creating a new incident report.
-4. Updating the status of an incident.
-5. Assigning a technician to an incident.
-6. Closing an incident with a resolution note.
-7. Listing available technicians.
+1. Real authentication with HttpOnly cookies.
+2. Private route protection.
+3. Role-based navigation and UI guards.
+4. Listing incidents.
+5. Getting incident detail by ID.
+6. Creating incident reports.
+7. Listing active technicians.
+8. Assigning technicians to incidents.
+9. Resolving incidents with a solution note.
+10. Reading catalog data for incident creation.
+11. Reviewing dashboard/reports data.
 
-Authentication, roles, permissions and advanced analytics are out of scope for the first integration unless the backend team already has them ready.
+Validated core flow:
+
+```txt
+Operator creates an incident
+Supervisor assigns a technician
+Technician resolves the incident
+Supervisor / Manager reviews traceability
+```
 
 ---
 
 ## Base URL
 
-Pending backend confirmation.
-
-Recommended local backend URL:
+Production backend API:
 
 ```txt
-http://localhost:8000/api
+https://s04-26-equipo-19-web-app-development.onrender.com/api
 ```
 
-Recommended frontend environment variable:
+Frontend environment variable:
 
 ```env
-NEXT_PUBLIC_API_URL=http://localhost:8000/api
+NEXT_PUBLIC_API_URL=https://s04-26-equipo-19-web-app-development.onrender.com/api
 ```
+
+> Do not add a trailing slash to `NEXT_PUBLIC_API_URL`.
 
 ---
 
-## Naming Conventions
+## Authentication Strategy
 
-The API should use JSON.
+OpsCore uses backend-managed HttpOnly cookies.
 
-Recommended format:
+The frontend:
 
-- `camelCase` for JSON properties.
-- ISO 8601 strings for dates.
-- Stable string IDs.
-- Lowercase enum values for backend-safe data.
-- Human-readable labels should be handled by the frontend.
-
-Example date:
-
-```json
-{
-  "createdAt": "2026-05-19T10:30:00.000Z"
-}
-```
+- Sends authenticated requests with `credentials: "include"`.
+- Does not store access tokens in `localStorage`.
+- Does not store refresh tokens in `localStorage`.
+- Does not send `Authorization: Bearer`.
+- Validates the active session through `GET /api/auth/me/`.
+- May cache only non-sensitive user data for UI rendering.
 
 ---
 
-## Data Values vs UI Labels
+## API Conventions
 
-The API should return stable backend-safe values.
+The backend currently uses Django REST Framework conventions.
 
-The frontend is responsible for translating those values into user-facing labels.
+Relevant implementation notes:
 
-Example API response:
+- Endpoint paths are Spanish because backend resources use `reportes`, `usuarios`, `areas`, etc.
+- JSON fields are mostly `snake_case`.
+- Frontend maps backend values to Spanish UI labels.
+- Dates are returned by the backend.
+- IDs are numeric in current backend responses.
+- Frontend normalization lives in `frontend/src/lib/api.js` and `frontend/src/lib/authApi.js`.
 
-```json
-{
-  "status": "in_progress",
-  "priority": "high",
-  "area": "production"
-}
-```
+---
 
-Example frontend display:
+## Role Names
+
+Expected role values:
 
 ```txt
-Estado: En proceso
-Prioridad: Alta
-Área: Producción
+operador
+supervisor
+tecnico
+manager
+admin
 ```
 
-The backend should not return UI labels such as `"En proceso"`, `"Alta"` or `"Producción"` as canonical values.
+Frontend may map these to labels:
 
-Recommended rule:
-
-- API values: English, lowercase, backend-safe.
-- Frontend labels: Spanish, user-facing.
-- Endpoints: English.
-- JSON properties: English.
-
----
-
-## Incident Model
-
-Frontend expects an incident object with this shape:
-
-```ts
-type Incident = {
-  id: string;
-  title: string;
-  description: string;
-  area: IncidentArea;
-  type: IncidentType;
-  priority: IncidentPriority;
-  status: IncidentStatus;
-  shift?: IncidentShift | null;
-  location?: string | null;
-  reporterName: string;
-  assignedTechnicianId?: string | null;
-  assignedTechnicianName?: string | null;
-  resolutionNote?: string | null;
-  createdAt: string;
-  updatedAt?: string | null;
-  resolvedAt?: string | null;
-};
+```txt
+Operador
+Supervisor
+Técnico
+Manager
+Admin
 ```
 
 ---
 
-## Incident Enums
+## Main Resources
 
-### IncidentPriority
+### Reporte / Incident
 
-```ts
-type IncidentPriority = "low" | "medium" | "high" | "critical";
+The frontend normalizes backend `Reporte` objects into the UI incident model.
+
+Relevant backend fields commonly consumed by frontend:
+
+```txt
+id
+titulo
+descripcion
+area
+area_nombre
+tipo_incidente
+tipo_incidente_nombre
+otro_tipo
+prioridad
+estado
+turno
+sector_ubicacion
+reportado_por_nombre
+asignado_a
+asignado_a_nombre
+fecha_reporte
+fecha_asignacion
+fecha_resolucion
+tiempo_resolucion
+solucion
+causa_raiz
+historial
+archivos
 ```
 
-Recommended frontend labels:
+### Usuario / Assignable technician
 
-```ts
-const priorityLabels = {
-  low: "Baja",
-  medium: "Media",
-  high: "Alta",
-  critical: "Crítica"
-};
+Relevant fields consumed by frontend:
+
+```txt
+id
+nombre
+email
+rol
+area
+activo
 ```
 
-### IncidentStatus
+The technician selector must only use active technician users returned by:
 
-```ts
-type IncidentStatus = "open" | "in_progress" | "closed";
-```
-
-Recommended frontend labels:
-
-```ts
-const statusLabels = {
-  open: "Abierto",
-  in_progress: "En proceso",
-  closed: "Cerrado"
-};
-```
-
-### IncidentArea
-
-Initial accepted values:
-
-```ts
-type IncidentArea =
-  | "production"
-  | "maintenance"
-  | "quality"
-  | "safety"
-  | "logistics"
-  | "warehouse";
-```
-
-Recommended frontend labels:
-
-```ts
-const areaLabels = {
-  production: "Producción",
-  maintenance: "Mantenimiento",
-  quality: "Calidad",
-  safety: "Seguridad",
-  logistics: "Logística",
-  warehouse: "Depósito"
-};
-```
-
-### IncidentType
-
-Initial accepted values:
-
-```ts
-type IncidentType =
-  | "mechanical_failure"
-  | "electrical_failure"
-  | "quality_deviation"
-  | "accident"
-  | "near_miss"
-  | "preventive_maintenance"
-  | "operational_issue"
-  | "other";
-```
-
-Recommended frontend labels:
-
-```ts
-const typeLabels = {
-  mechanical_failure: "Falla mecánica",
-  electrical_failure: "Falla eléctrica",
-  quality_deviation: "Desvío de calidad",
-  accident: "Accidente",
-  near_miss: "Casi accidente",
-  preventive_maintenance: "Mantenimiento preventivo",
-  operational_issue: "Problema operativo",
-  other: "Otro"
-};
-```
-
-### IncidentShift
-
-Initial accepted values:
-
-```ts
-type IncidentShift = "morning" | "afternoon" | "night";
-```
-
-Recommended frontend labels:
-
-```ts
-const shiftLabels = {
-  morning: "Mañana",
-  afternoon: "Tarde",
-  night: "Noche"
-};
+```txt
+GET /api/usuarios/tecnicos/
 ```
 
 ---
 
 # Endpoints
 
-## 1. List incidents
+## Authentication
+
+### Login
 
 ```http
-GET /incidents
+POST /api/auth/login/
 ```
 
-### Query params
-
-All query params are optional.
-
-```txt
-status=open
-priority=high
-area=production
-type=mechanical_failure
-assignedTechnicianId=tech-1
-```
-
-Example:
-
-```http
-GET /incidents?status=open&priority=high
-```
-
-### Success response
-
-Status:
-
-```http
-200 OK
-```
-
-Body:
-
-```json
-[
-  {
-    "id": "incident-1",
-    "title": "Falla en cinta transportadora",
-    "description": "La cinta se detuvo durante la operación.",
-    "area": "production",
-    "type": "mechanical_failure",
-    "priority": "high",
-    "status": "open",
-    "shift": "morning",
-    "location": "Línea 2, sector envasado",
-    "reporterName": "Operador Línea 1",
-    "assignedTechnicianId": null,
-    "assignedTechnicianName": null,
-    "resolutionNote": null,
-    "createdAt": "2026-05-19T10:30:00.000Z",
-    "updatedAt": "2026-05-19T10:30:00.000Z",
-    "resolvedAt": null
-  }
-]
-```
-
----
-
-## 2. Get incident by ID
-
-```http
-GET /incidents/:id
-```
-
-Example:
-
-```http
-GET /incidents/incident-1
-```
-
-### Success response
-
-Status:
-
-```http
-200 OK
-```
-
-Body:
+Expected request body:
 
 ```json
 {
-  "id": "incident-1",
-  "title": "Falla en cinta transportadora",
-  "description": "La cinta se detuvo durante la operación.",
-  "area": "production",
-  "type": "mechanical_failure",
-  "priority": "high",
-  "status": "open",
-  "shift": "morning",
-  "location": "Línea 2, sector envasado",
-  "reporterName": "Operador Línea 1",
-  "assignedTechnicianId": null,
-  "assignedTechnicianName": null,
-  "resolutionNote": null,
-  "createdAt": "2026-05-19T10:30:00.000Z",
-  "updatedAt": "2026-05-19T10:30:00.000Z",
-  "resolvedAt": null
+  "email": "operador@opscore.com",
+  "password": "password"
 }
 ```
 
-### Error response
+Expected behavior:
 
-Status:
+- Backend validates credentials.
+- Backend sets HttpOnly cookies.
+- Frontend then validates session using `GET /api/auth/me/`.
+
+---
+
+### Logout
 
 ```http
-404 Not Found
+POST /api/auth/logout/
 ```
 
-Body:
+Expected behavior:
+
+- Backend invalidates the session/cookies.
+- Frontend clears non-sensitive cached user data.
+- User is redirected to the public entry page.
+
+---
+
+### Refresh token/session
+
+```http
+POST /api/auth/token/refresh/
+```
+
+Used only if the backend session strategy requires it.
+
+---
+
+### Current authenticated user
+
+```http
+GET /api/auth/me/
+```
+
+Expected behavior:
+
+- Returns the authenticated user if session cookies are valid.
+- Returns `401` when there is no active session.
+
+Example user shape:
 
 ```json
 {
-  "message": "Incident not found"
+  "id": 1,
+  "email": "operador@opscore.com",
+  "nombre": "Operador",
+  "rol": "operador",
+  "area": 5,
+  "area_nombre": "Producción"
 }
 ```
 
 ---
 
-## 3. Create incident
+## Incidents / Reports
+
+### List reports
 
 ```http
-POST /incidents
+GET /api/reportes/
 ```
 
-### Request body
+Expected roles:
+
+```txt
+operador
+supervisor
+tecnico
+manager
+admin
+```
+
+Actual visibility depends on backend permissions.
+
+Success response:
+
+```http
+200 OK
+```
+
+Returns an array of report objects.
+
+---
+
+### Create report
+
+```http
+POST /api/reportes/
+```
+
+Expected roles:
+
+```txt
+operador
+admin
+```
+
+Expected request body:
 
 ```json
 {
-  "title": "Falla en motor principal",
-  "description": "El motor principal dejó de responder durante el turno mañana.",
-  "area": "production",
-  "type": "mechanical_failure",
-  "priority": "high",
-  "shift": "morning",
-  "location": "Línea 2, sector envasado",
-  "reporterName": "Juan Pérez"
+  "titulo": "Falla en cinta transportadora",
+  "descripcion": "La cinta se detuvo durante la línea de producción.",
+  "area": 5,
+  "tipo_incidente": 1,
+  "prioridad": "alta",
+  "turno": "manana",
+  "sector_ubicacion": "Línea 2, sector envasado"
 }
 ```
 
-### Required fields
+If the user selects a custom incident type, frontend may send:
 
-```txt
-title
-description
-area
-type
-priority
-shift
-location
+```json
+{
+  "otro_tipo": "Otro caso operativo"
+}
 ```
 
-### Optional fields
+instead of `tipo_incidente`.
 
-```txt
-reporterName
-```
-
-If `reporterName` is not provided, backend may use a default value such as:
-
-```txt
-Operario sin identificar
-```
-
-### Success response
-
-Status:
+Success response:
 
 ```http
 201 Created
 ```
 
-Body:
-
-```json
-{
-  "id": "incident-2",
-  "title": "Falla en motor principal",
-  "description": "El motor principal dejó de responder durante el turno mañana.",
-  "area": "production",
-  "type": "mechanical_failure",
-  "priority": "high",
-  "status": "open",
-  "shift": "morning",
-  "location": "Línea 2, sector envasado",
-  "reporterName": "Juan Pérez",
-  "assignedTechnicianId": null,
-  "assignedTechnicianName": null,
-  "resolutionNote": null,
-  "createdAt": "2026-05-19T11:00:00.000Z",
-  "updatedAt": "2026-05-19T11:00:00.000Z",
-  "resolvedAt": null
-}
-```
-
-### Validation error response
-
-Status:
-
-```http
-400 Bad Request
-```
-
-Body:
-
-```json
-{
-  "message": "Validation error",
-  "errors": {
-    "title": "Title is required",
-    "priority": "Priority must be one of: low, medium, high, critical"
-  }
-}
-```
-
----
-
-## 4. Update incident status
-
-```http
-PATCH /incidents/:id/status
-```
-
-Example:
-
-```http
-PATCH /incidents/incident-1/status
-```
-
-### Request body
-
-```json
-{
-  "status": "in_progress"
-}
-```
-
-### Accepted status values
-
-```txt
-open
-in_progress
-closed
-```
-
-### Success response
-
-Status:
+or:
 
 ```http
 200 OK
 ```
 
-Body:
-
-```json
-{
-  "id": "incident-1",
-  "title": "Falla en cinta transportadora",
-  "description": "La cinta se detuvo durante la operación.",
-  "area": "production",
-  "type": "mechanical_failure",
-  "priority": "high",
-  "status": "in_progress",
-  "shift": "morning",
-  "location": "Línea 2, sector envasado",
-  "reporterName": "Operador Línea 1",
-  "assignedTechnicianId": null,
-  "assignedTechnicianName": null,
-  "resolutionNote": null,
-  "createdAt": "2026-05-19T10:30:00.000Z",
-  "updatedAt": "2026-05-19T11:15:00.000Z",
-  "resolvedAt": null
-}
-```
+depending on backend implementation.
 
 ---
 
-## 5. Assign technician
+### Get report detail
 
 ```http
-PATCH /incidents/:id/assign
+GET /api/reportes/<id>/
 ```
 
-Example:
-
-```http
-PATCH /incidents/incident-1/assign
-```
-
-### Request body
-
-```json
-{
-  "technicianId": "tech-1"
-}
-```
-
-### Success response
-
-Status:
+Success response:
 
 ```http
 200 OK
 ```
 
-Body:
-
-```json
-{
-  "id": "incident-1",
-  "title": "Falla en cinta transportadora",
-  "description": "La cinta se detuvo durante la operación.",
-  "area": "production",
-  "type": "mechanical_failure",
-  "priority": "high",
-  "status": "in_progress",
-  "shift": "morning",
-  "location": "Línea 2, sector envasado",
-  "reporterName": "Operador Línea 1",
-  "assignedTechnicianId": "tech-1",
-  "assignedTechnicianName": "Carlos Medina",
-  "resolutionNote": null,
-  "createdAt": "2026-05-19T10:30:00.000Z",
-  "updatedAt": "2026-05-19T11:20:00.000Z",
-  "resolvedAt": null
-}
-```
-
-### Error response
-
-Status:
+Not found response:
 
 ```http
 404 Not Found
 ```
 
-Body:
-
-```json
-{
-  "message": "Technician not found"
-}
-```
-
 ---
 
-## 6. Close incident
+### Assign technician
 
 ```http
-PATCH /incidents/:id/close
+PATCH /api/reportes/<id>/asignar/
 ```
 
-Example:
+Expected roles:
 
-```http
-PATCH /incidents/incident-1/close
+```txt
+supervisor
+manager
+admin
 ```
 
-### Request body
+Expected request body:
 
 ```json
 {
-  "resolutionNote": "Se reemplazó el rodamiento dañado y se verificó el funcionamiento de la cinta."
+  "asignado_a": 5
 }
 ```
 
-### Success response
+Expected success behavior:
 
-Status:
+- The selected technician is assigned.
+- Report status changes to `en_proceso`.
+- Assignment date is stored.
+- History is updated if backend returns history entries.
+
+Success response:
 
 ```http
 200 OK
 ```
 
-Body:
+Important:
 
-```json
-{
-  "id": "incident-1",
-  "title": "Falla en cinta transportadora",
-  "description": "La cinta se detuvo durante la operación.",
-  "area": "production",
-  "type": "mechanical_failure",
-  "priority": "high",
-  "status": "closed",
-  "shift": "morning",
-  "location": "Línea 2, sector envasado",
-  "reporterName": "Operador Línea 1",
-  "assignedTechnicianId": "tech-1",
-  "assignedTechnicianName": "Carlos Medina",
-  "resolutionNote": "Se reemplazó el rodamiento dañado y se verificó el funcionamiento de la cinta.",
-  "createdAt": "2026-05-19T10:30:00.000Z",
-  "updatedAt": "2026-05-19T12:10:00.000Z",
-  "resolvedAt": "2026-05-19T12:10:00.000Z"
-}
+```txt
+The technician selector must load users from GET /api/usuarios/tecnicos/.
+Do not use GET /api/usuarios/ for assignment selector data.
 ```
 
 ---
 
-## 7. List technicians
+### Resolve report
 
 ```http
-GET /technicians
+PATCH /api/reportes/<id>/resolver/
 ```
 
-### Success response
+Expected role:
 
-Status:
+```txt
+tecnico asignado
+```
+
+Expected request body:
+
+```json
+{
+  "solucion": "Se revisó el equipo, se reemplazó la pieza dañada y se verificó funcionamiento."
+}
+```
+
+Expected success behavior:
+
+- Report status changes to closed/resolved according to backend mapping.
+- Solution is stored.
+- Resolution date is stored.
+- List and detail views persist the final state after reload.
+
+Success response:
 
 ```http
 200 OK
 ```
 
-Body:
+---
+
+### Report attachments
+
+```http
+GET /api/reportes/<id>/adjuntos/
+```
+
+Current frontend should not break if attachments are empty.
+
+---
+
+### Dashboard data
+
+```http
+GET /api/reportes/dashboard/
+```
+
+May be used by the dashboard/reports layer if available.
+
+The current frontend may also derive basic metrics from:
+
+```http
+GET /api/reportes/
+```
+
+---
+
+## Catalogs
+
+### Areas
+
+```http
+GET /api/areas/
+```
+
+Returns operational areas.
+
+---
+
+### Incident types
+
+```http
+GET /api/tipos-incidente/
+```
+
+Used by the incident creation form.
+
+---
+
+### Root causes
+
+```http
+GET /api/causas-raiz/
+```
+
+Used by reports/analysis views if implemented.
+
+---
+
+### Active technicians
+
+```http
+GET /api/usuarios/tecnicos/
+```
+
+Expected roles:
+
+```txt
+supervisor
+manager
+admin
+```
+
+Expected behavior:
+
+- Returns active users with technician role.
+- Used to populate the assignment selector.
+- Should return `403` for roles that cannot assign or view technicians if backend enforces that rule.
+
+Example response:
 
 ```json
 [
   {
-    "id": "tech-1",
-    "name": "Carlos Medina",
-    "role": "Técnico de mantenimiento",
-    "area": "maintenance",
-    "available": true
-  },
-  {
-    "id": "tech-2",
-    "name": "María Gómez",
-    "role": "Técnica de calidad",
-    "area": "quality",
-    "available": true
+    "id": 5,
+    "nombre": "Técnico",
+    "email": "tecnico@opscore.com",
+    "rol": "tecnico",
+    "area": 6,
+    "activo": true
   }
 ]
 ```
 
 ---
 
-# Error Format
+### General users
 
-All API errors should follow this structure:
+```http
+GET /api/usuarios/
+```
+
+This endpoint is for general user management and should not be used by the technician assignment selector.
+
+Expected access may be restricted to manager/admin depending on backend permissions.
+
+---
+
+# Status and Value Mapping
+
+## Priority
+
+Backend values:
+
+```txt
+baja
+media
+alta
+critica
+```
+
+Frontend labels:
+
+```txt
+Baja
+Media
+Alta
+Crítica
+```
+
+## Status
+
+Backend values:
+
+```txt
+abierto
+en_proceso
+resuelto
+cerrado
+```
+
+Frontend labels:
+
+```txt
+Abierto
+En proceso
+Cerrado
+```
+
+## Shift
+
+Backend values:
+
+```txt
+manana
+tarde
+noche
+```
+
+Frontend labels:
+
+```txt
+Mañana
+Tarde
+Noche
+```
+
+---
+
+# Error Handling
+
+The backend may return DRF-style errors.
+
+Common formats:
 
 ```json
 {
-  "message": "Human readable error message"
+  "detail": "Usted no tiene permiso para realizar esta acción."
 }
 ```
 
-For validation errors:
-
 ```json
 {
-  "message": "Validation error",
-  "errors": {
-    "fieldName": "Error description"
-  }
+  "field_name": ["Error message."]
 }
+```
+
+Frontend should extract a readable message from:
+
+```txt
+detail
+message
+first validation field
 ```
 
 ---
@@ -715,149 +620,90 @@ For validation errors:
 # Expected HTTP Status Codes
 
 ```txt
-200 OK           Successful GET, PATCH
-201 Created      Successful POST
-400 Bad Request  Invalid request body or params
-404 Not Found    Resource not found
-500 Server Error Unexpected backend error
+200 OK             Successful GET/PATCH/login/logout depending on endpoint
+201 Created        Successful POST report creation
+400 Bad Request    Invalid request body or validation error
+401 Unauthorized   Missing or invalid session
+403 Forbidden      Authenticated user without permission
+404 Not Found      Resource not found
+500 Server Error   Unexpected backend error
 ```
 
 ---
 
 # Frontend Integration Notes
 
-The frontend should not depend directly on mock data inside UI components.
-
-Recommended frontend architecture:
+Frontend API calls are centralized mainly in:
 
 ```txt
-components/pages
+frontend/src/lib/api.js
+frontend/src/lib/authApi.js
+```
+
+Current architecture expectation:
+
+```txt
+UI components
   ↓
-lib/api.js
+hooks/client components
   ↓
-mock data, localStorage, local route handlers or real backend API
+lib/api.js / lib/authApi.js
+  ↓
+Django REST API
 ```
 
-This allows the frontend to continue working with mock data while the backend is not ready.
-
-When the backend is available, the frontend should only need to replace the data access layer, not the UI components.
+UI components should not depend on local route handlers or fake incident persistence for the main lifecycle.
 
 ---
 
-# Current Frontend Implementation Notes
+# QA-Critical Contract Rules
 
-The current frontend MVP still uses Spanish UI labels in some mock data and localStorage records.
+Before demo or production QA, validate:
 
-Examples:
-
-```txt
-"Abierto"
-"En proceso"
-"Cerrado"
-"Alta"
-"Media"
-"Producción"
-```
-
-This is acceptable for the current mock-based MVP.
-
-However, for backend integration, the recommended API contract is to use canonical backend-safe values:
-
-```txt
-open
-in_progress
-closed
-high
-medium
-production
-```
-
-If the backend returns canonical values, the frontend will map them to Spanish labels before rendering the UI.
-
-This mapping should live in frontend constants, not inside backend responses.
-
-Current frontend local records may also use names such as:
-
-```txt
-reportedBy
-assignedTo
-```
-
-Recommended backend API names are:
-
-```txt
-reporterName
-assignedTechnicianId
-assignedTechnicianName
-```
-
-If needed, the frontend can normalize backend responses in `lib/api.js`.
+- `POST /api/auth/login/` works.
+- `GET /api/auth/me/` works after login.
+- `POST /api/reportes/` creates incidents.
+- `GET /api/reportes/` lists incidents.
+- `GET /api/reportes/<id>/` loads detail.
+- `GET /api/usuarios/tecnicos/` loads active technicians for supervisor/manager/admin.
+- `PATCH /api/reportes/<id>/asignar/` assigns technician.
+- `PATCH /api/reportes/<id>/resolver/` resolves incident.
+- No visible UI depends on mock incident storage.
+- No access/refresh token is stored in `localStorage`.
 
 ---
 
-# Backend Notes
+# Open Items
 
-Backend should confirm:
+The following items may still require backend/product confirmation:
 
-- Final base URL.
-- Final endpoint names.
-- Final enum values.
-- Whether IDs are strings, numbers or UUIDs.
-- Whether dates are generated by the backend.
-- Whether filtering is supported in `GET /incidents`.
-- Whether technicians are a real model or temporary mock data.
-- Whether authentication will be required for the MVP.
-- Whether the API will use `camelCase` or `snake_case` in JSON responses.
+1. Final incident visibility rules by role and area.
+2. Whether technicians can only resolve incidents assigned to them.
+3. Whether managers can resolve incidents or only supervise.
+4. Whether admins should have all actions or a restricted administration scope.
+5. Whether `/api/reportes/dashboard/` replaces or complements metrics derived from `/api/reportes/`.
+6. Final production CORS origins for Vercel Preview and Production domains.
+7. Final production test accounts for all roles.
 
 ---
 
-# Open Questions for Backend
+# Minimum Backend Contract for Current MVP
 
-Before implementation, the backend team should confirm:
-
-1. Will the API use `camelCase` or `snake_case` in JSON responses?
-2. Will incident IDs be strings, numbers or UUIDs?
-3. Will technicians be a real database model for the MVP?
-4. Should the MVP use only `closed` as the final status, or should `resolved` and `closed` be separate statuses?
-5. Will the backend expose these routes under `/api`, `/api/v1` or another prefix?
-6. Will validation errors follow the proposed format?
-7. Will `shift` and `location` be required fields in the backend model?
-8. Will `reporterName` be optional or required?
-
----
-
-# Out of Scope for Initial Integration
-
-The following features are not required for the first frontend-backend connection:
-
-- Authentication.
-- User roles.
-- Permissions.
-- Audit log.
-- File attachments.
-- Advanced analytics.
-- Notifications.
-- Real-time updates.
-- Pagination.
-- Search.
-- Sorting.
-
-These can be added later after the basic incident workflow is connected.
-
----
-
-# Minimum Backend Deliverable
-
-For the frontend to connect with the backend, the backend team should provide at least:
+The current MVP requires at least:
 
 ```txt
-GET    /incidents
-GET    /incidents/:id
-POST   /incidents
-PATCH  /incidents/:id/status
-PATCH  /incidents/:id/assign
-PATCH  /incidents/:id/close
-GET    /technicians
+POST   /api/auth/login/
+POST   /api/auth/logout/
+GET    /api/auth/me/
+
+GET    /api/reportes/
+POST   /api/reportes/
+GET    /api/reportes/<id>/
+PATCH  /api/reportes/<id>/asignar/
+PATCH  /api/reportes/<id>/resolver/
+
+GET    /api/tipos-incidente/
+GET    /api/usuarios/tecnicos/
 ```
 
-With JSON responses following the structures defined in this document.
+With role permissions aligned to the validated operational flow.

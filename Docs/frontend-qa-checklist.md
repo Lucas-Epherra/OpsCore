@@ -4,7 +4,7 @@
 
 Este documento define el checklist de validación funcional del frontend para el MVP de OpsCore.
 
-El objetivo es verificar que el flujo principal de gestión de incidentes funcione correctamente desde el navegador, usando backend real, autenticación real con cookies HttpOnly y permisos por rol.
+El objetivo es verificar que el flujo principal de gestión de incidentes funcione correctamente desde el navegador usando backend real, autenticación real con cookies HttpOnly y permisos por rol.
 
 ---
 
@@ -18,12 +18,13 @@ Este checklist cubre:
 - Navegación condicionada por rol.
 - Creación de incidentes.
 - Listado y detalle de incidentes.
-- Asignación de técnico.
-- Resolución/cierre de incidentes.
+- Asignación de técnico por supervisor, manager o admin.
+- Resolución/cierre de incidentes por técnico asignado.
 - Dashboard y reportes.
 - Estados de carga, error y vacío.
 - Validaciones básicas de accesibilidad.
 - Revisión de requests en DevTools.
+- Validación de producción o preview de Vercel.
 
 ---
 
@@ -31,7 +32,7 @@ Este checklist cubre:
 
 Validar preferentemente en:
 
-- Vercel Preview.
+- Vercel Production o Vercel Preview.
 - Localhost frontend contra backend Render.
 - Chrome DevTools abierto en pestaña Network.
 
@@ -49,6 +50,7 @@ Antes de iniciar QA, confirmar:
 
 - [ ] El frontend carga correctamente.
 - [ ] El backend de Render responde.
+- [ ] El dominio frontend está permitido por CORS en backend.
 - [ ] `POST /api/auth/login/` responde correctamente con credenciales válidas.
 - [ ] `GET /api/auth/me/` responde `200` después del login.
 - [ ] Las requests autenticadas usan cookies HttpOnly.
@@ -68,11 +70,11 @@ Completar con credenciales válidas confirmadas por backend.
 
 | Rol | Email | Password | Estado |
 | --- | --- | --- | --- |
-| operador | Pendiente | Pendiente | Pendiente |
-| supervisor | Pendiente | Pendiente | Pendiente |
-| tecnico | Pendiente | Pendiente | Pendiente |
-| manager | Pendiente | Pendiente | Pendiente |
-| admin | Pendiente | Pendiente | Pendiente |
+| operador | Pendiente | `***` | Pendiente |
+| supervisor | Pendiente | `***` | Pendiente |
+| tecnico | Pendiente | `***` | Pendiente |
+| manager | Pendiente | `***` | Pendiente |
+| admin | Pendiente | `***` | Pendiente |
 
 ---
 
@@ -184,51 +186,33 @@ Validar con sesión activa:
 
 ### operador
 
-Resultado esperado:
-
 - [ ] Ve `Dashboard`.
 - [ ] Ve `Incidentes`.
 - [ ] Ve `Reportar incidente`.
 - [ ] No ve `Reportes`.
 
----
-
 ### supervisor
-
-Resultado esperado:
 
 - [ ] Ve `Dashboard`.
 - [ ] Ve `Incidentes`.
 - [ ] Ve `Reportes`.
 - [ ] No ve `Reportar incidente`.
 
----
-
 ### tecnico
-
-Resultado esperado:
 
 - [ ] Ve `Dashboard`.
 - [ ] Ve `Incidentes`.
 - [ ] No ve `Reportar incidente`.
 - [ ] No ve `Reportes`.
 
----
-
 ### manager
-
-Resultado esperado:
 
 - [ ] Ve `Dashboard`.
 - [ ] Ve `Incidentes`.
 - [ ] Ve `Reportes`.
 - [ ] No ve `Reportar incidente`.
 
----
-
 ### admin
-
-Resultado esperado:
 
 - [ ] Ve `Dashboard`.
 - [ ] Ve `Incidentes`.
@@ -266,6 +250,7 @@ Resultado esperado:
 - [ ] El incidente aparece con estado `Abierto`.
 - [ ] El incidente tiene fecha de reporte.
 - [ ] El incidente tiene reportante correcto.
+- [ ] El incidente persiste después de recargar.
 
 ---
 
@@ -292,6 +277,8 @@ Resultado esperado:
 - [ ] El detalle muestra estado.
 - [ ] El detalle muestra turno.
 - [ ] El detalle muestra ubicación.
+- [ ] El detalle muestra reportante.
+- [ ] El detalle muestra técnico asignado si existe.
 - [ ] El historial no rompe si viene vacío.
 - [ ] Los archivos no rompen si vienen vacíos.
 - [ ] Si el incidente no existe, la UI muestra un estado claro.
@@ -306,7 +293,13 @@ Usuarios esperados:
 - `manager`
 - `admin`
 
-Endpoint:
+Endpoint de carga de técnicos:
+
+```txt
+GET /api/usuarios/tecnicos/
+```
+
+Endpoint de asignación:
 
 ```txt
 PATCH /api/reportes/<id>/asignar/
@@ -324,24 +317,24 @@ Pasos:
 
 1. Iniciar sesión con rol autorizado.
 2. Abrir un incidente abierto.
-3. Seleccionar técnico.
-4. Enviar asignación.
+3. Confirmar que el selector carga técnicos activos.
+4. Seleccionar técnico.
+5. Enviar asignación.
+6. Recargar el detalle.
 
 Resultado esperado:
 
-- [ ] `GET /api/usuarios/` responde `200`.
+- [ ] `GET /api/usuarios/tecnicos/` responde `200`.
 - [ ] Se listan técnicos activos.
 - [ ] `PATCH /api/reportes/<id>/asignar/` responde `200`.
 - [ ] El estado cambia a `En proceso`.
 - [ ] Se muestra técnico asignado.
-- [ ] Se registra fecha de asignación.
+- [ ] Se registra fecha de asignación si backend la devuelve.
 - [ ] Se actualiza el historial si backend lo devuelve.
-
-Pendiente backend:
-
-- [ ] Confirmar que `supervisor` pueda asignar técnico.
-- [ ] Confirmar que `manager` pueda asignar técnico.
-- [ ] Confirmar que `admin` pueda asignar técnico.
+- [ ] La asignación persiste después de recargar.
+- [ ] Supervisor puede asignar técnico.
+- [ ] Manager puede asignar técnico.
+- [ ] Admin puede asignar técnico, si backend define ese permiso.
 
 Casos negativos:
 
@@ -378,6 +371,7 @@ Pasos:
 2. Abrir incidente asignado.
 3. Completar solución aplicada.
 4. Enviar cierre.
+5. Recargar el detalle.
 
 Resultado esperado:
 
@@ -424,9 +418,11 @@ Endpoint esperado:
 GET /api/reportes/
 ```
 
-Pendiente posible:
+Endpoint opcional si backend lo usa:
 
-- [ ] Confirmar si `/api/reportes/dashboard/` reemplazará o complementará las métricas actuales.
+```txt
+GET /api/reportes/dashboard/
+```
 
 ---
 
@@ -449,7 +445,7 @@ Resultado esperado:
 - [ ] Muestra métricas por estado, área o tipo si hay datos.
 - [ ] Muestra estado vacío si no hay datos.
 - [ ] No está visible en sidebar para roles sin permiso.
-- [ ] Si un rol sin permiso entra manualmente, backend debe bloquear datos si corresponde.
+- [ ] Si un rol sin permiso entra manualmente, la UI muestra estado de acceso no disponible o el backend bloquea datos.
 - [ ] No aparecen errores visuales si la API responde con lista vacía.
 
 ---
@@ -510,10 +506,10 @@ Durante el flujo completo, revisar:
 - [ ] `GET /api/reportes/` responde `200`.
 - [ ] `POST /api/reportes/` responde correctamente al crear.
 - [ ] `GET /api/reportes/<id>/` responde `200`.
+- [ ] `GET /api/usuarios/tecnicos/` responde `200` para roles autorizados.
 - [ ] `PATCH /api/reportes/<id>/asignar/` responde según permisos.
 - [ ] `PATCH /api/reportes/<id>/resolver/` responde según permisos.
 - [ ] `GET /api/tipos-incidente/` responde `200`.
-- [ ] `GET /api/usuarios/` responde `200` cuando se necesita asignar.
 - [ ] No hay errores CORS.
 - [ ] No hay errores 500.
 - [ ] Los 403/401 aparecen solo cuando corresponden por permisos o sesión.
@@ -580,11 +576,11 @@ El flujo completo esperado para demo es:
 1. Operador inicia sesión.
 2. Operador crea incidente.
 3. Incidente aparece en listado.
-4. Supervisor o manager asigna técnico.
+4. Supervisor asigna técnico.
 5. Técnico asignado inicia sesión.
 6. Técnico resuelve incidente.
 7. Incidente queda cerrado.
-8. Dashboard/reportes reflejan la operación.
+8. Supervisor o manager revisa dashboard/reportes.
 9. Logout corta acceso a rutas privadas.
 
 Checklist:
@@ -602,9 +598,25 @@ Checklist:
 
 ---
 
+## Producción / Smoke Test
+
+Después de deployar producción, validar:
+
+- [ ] Login funciona desde el dominio production de Vercel.
+- [ ] No hay bloqueo CORS.
+- [ ] Cookies se setean correctamente.
+- [ ] Operador puede crear incidente.
+- [ ] Supervisor puede cargar técnicos.
+- [ ] Supervisor puede asignar técnico.
+- [ ] Técnico puede resolver.
+- [ ] Datos persisten al recargar.
+- [ ] No aparecen textos visibles de desarrollo, sprint o placeholders técnicos obsoletos.
+- [ ] No hay errores críticos en Network.
+
+---
+
 ## Pendientes conocidos
 
-- [ ] Backend debe permitir que `supervisor` asigne técnico si ese es el flujo final del producto.
 - [ ] Confirmar credenciales válidas de todos los roles en la DB de Render.
 - [ ] Confirmar si `manager` puede resolver incidentes o solo puede supervisar.
 - [ ] Confirmar si `admin` debe ver todas las acciones o solo administrar.
@@ -612,6 +624,8 @@ Checklist:
 - [ ] Confirmar si técnicos solo pueden resolver incidentes asignados a ellos.
 - [ ] Confirmar si operadores solo pueden ver incidentes propios o todos.
 - [ ] Confirmar si supervisores ven incidentes de todas las áreas o solo de su área.
+
+> La asignación de técnico por supervisor ya fue validada y no queda listada como pendiente.
 
 ---
 
@@ -623,7 +637,7 @@ Registrar bugs con este formato:
 ### BUG-001 — Título corto del bug
 
 **Fecha:** YYYY-MM-DD  
-**Entorno:** Localhost / Vercel Preview  
+**Entorno:** Localhost / Vercel Preview / Vercel Production  
 **Usuario/Rol:** operador / supervisor / tecnico / manager / admin  
 **Ruta:** `/ruta`  
 **Endpoint relacionado:** `METHOD /api/...`
@@ -664,7 +678,7 @@ Este checklist se considera aprobado cuando:
 - [ ] Los errores son claros.
 - [ ] No hay bloqueos CORS.
 - [ ] No hay dependencia de tokens en `localStorage`.
-- [ ] El flujo puede demostrarse en Vercel Preview.
+- [ ] El flujo puede demostrarse en Vercel Production o Preview.
 - [ ] No hay errores 500 en el flujo principal.
 - [ ] Los errores 401/403 aparecen solo cuando corresponden.
 - [ ] El MVP puede explicarse y demostrarse de punta a punta.

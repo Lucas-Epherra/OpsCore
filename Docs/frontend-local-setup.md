@@ -1,9 +1,8 @@
 # Guía para correr el Frontend de OpsCore en local
 
-Esta guía explica cómo levantar el frontend de **OpsCore** en una máquina local para poder probar la interfaz desde el navegador.
+Esta guía explica cómo levantar el frontend de **OpsCore** en una máquina local usando el backend real desplegado en Render.
 
-> **Importante:** este proyecto usa **Next.js**, por lo tanto **no se debe abrir un archivo `index.html` manualmente con Live Server**.  
-> La aplicación se ejecuta con el servidor de desarrollo de Next.js y se prueba desde el navegador.
+> **Importante:** OpsCore usa **Next.js App Router**. No se debe abrir un archivo `index.html` con Live Server. La aplicación se ejecuta con el servidor de desarrollo de Next.js y se prueba desde el navegador.
 
 ---
 
@@ -11,11 +10,11 @@ Esta guía explica cómo levantar el frontend de **OpsCore** en una máquina loc
 
 Antes de empezar, asegurarse de tener instalado:
 
-- **Node.js**
-- **npm**
-- **Git**
+- Node.js
+- npm
+- Git
 
-Para verificarlo, ejecutar en la terminal:
+Verificación:
 
 ```bash
 node -v
@@ -29,193 +28,247 @@ Si alguno de esos comandos falla, primero hay que instalar la herramienta corres
 
 ## 2. Clonar el proyecto
 
-Desde la carpeta donde quieras guardar el proyecto, ejecutar:
+Desde la carpeta donde quieras guardar el proyecto:
 
 ```bash
 git clone https://github.com/No-Country-simulation/S04-26-Equipo-19-Web-App-Development.git
-```
-
-Luego entrar a la carpeta del proyecto:
-
-```bash
 cd S04-26-Equipo-19-Web-App-Development
 ```
 
 ---
 
-## 3. Cambiar a la rama de desarrollo
+## 3. Usar la rama correcta
 
-La rama principal de integración del equipo es `develop`.
+Para trabajo diario y QA de integración:
 
 ```bash
 git checkout develop
 git pull origin develop
 ```
 
-Esto asegura que el proyecto esté actualizado con los últimos cambios del equipo.
+Para validar exactamente la versión productiva:
+
+```bash
+git checkout main
+git pull origin main
+```
 
 ---
 
 ## 4. Entrar a la carpeta del frontend
 
-El frontend está dentro de la carpeta `frontend`.
-
 ```bash
 cd frontend
 ```
 
-> Todos los comandos de Node, como `npm install`, `npm run dev` o `npm run build`, deben ejecutarse dentro de esta carpeta.
+Todos los comandos de Node deben ejecutarse dentro de `frontend/`.
 
 ---
 
 ## 5. Instalar dependencias
 
-Dentro de la carpeta `frontend`, ejecutar:
-
 ```bash
 npm install
 ```
 
-Este comando instala todas las dependencias necesarias para que el proyecto funcione en local.
+---
+
+## 6. Configurar variables de entorno
+
+Crear o revisar el archivo:
+
+```txt
+frontend/.env.local
+```
+
+Contenido esperado:
+
+```env
+NEXT_PUBLIC_API_URL=https://s04-26-equipo-19-web-app-development.onrender.com/api
+```
+
+> Esta variable debe apuntar al backend real de Render. No debe incluir slash final.
 
 ---
 
-## 6. Levantar el servidor de desarrollo
-
-Ejecutar:
+## 7. Levantar el servidor de desarrollo
 
 ```bash
 npm run dev
 ```
 
-Si todo está correcto, la terminal debería mostrar una URL similar a esta:
+Luego abrir la URL indicada por Next.js, normalmente:
 
 ```txt
 http://localhost:3000
 ```
 
-Abrir esa URL en el navegador.
-
 ---
 
-## 7. Probar la aplicación en el navegador
-
-Desde el navegador se puede testear el flujo visual del frontend.
-
-### Rutas principales
+## 8. Rutas principales
 
 | Ruta | Descripción |
 | --- | --- |
-| `http://localhost:3000` | Página principal o dashboard inicial. |
-| `http://localhost:3000/reports` | Vista de reportes o listado de incidentes. |
-| `http://localhost:3000/incidents/new` | Formulario para registrar un nuevo incidente. |
-| `http://localhost:3000/incidents/INC-001` | Vista de detalle de un incidente de prueba. |
+| `/` | Login / landing de acceso |
+| `/dashboard` | Panel principal protegido |
+| `/incidents` | Listado de incidentes reales |
+| `/incidents/new` | Formulario de creación de incidente |
+| `/incidents/[id]` | Detalle de incidente |
+| `/reports` | Reportes y métricas operativas |
 
-> Las rutas pueden variar si el equipo frontend actualiza la estructura.  
-> Si alguna ruta no funciona, revisar las carpetas dentro de `src/app`.
+Las rutas privadas requieren sesión activa validada contra el backend.
 
 ---
 
-## 8. Cómo probar el formulario de incidentes
+## 9. Autenticación local
 
-Entrar a:
+La autenticación funciona con cookies HttpOnly gestionadas por el backend.
+
+El frontend:
+
+- Usa `credentials: "include"` en requests autenticadas.
+- Valida sesión con `GET /api/auth/me/`.
+- No guarda access tokens en `localStorage`.
+- No guarda refresh tokens en `localStorage`.
+- No envía `Authorization: Bearer`.
+
+Endpoints principales:
 
 ```txt
-http://localhost:3000/incidents/new
+POST /api/auth/login/
+POST /api/auth/logout/
+POST /api/auth/token/refresh/
+GET  /api/auth/me/
 ```
-
-Luego:
-
-1. Completar los campos del formulario.
-2. Enviar el formulario.
-3. Revisar si aparecen validaciones visuales.
-4. Observar qué datos se cargan o simulan.
-
-Actualmente el frontend puede estar usando **datos mockeados**, por lo tanto el formulario puede no guardar todavía información en una base de datos real.
-
-El objetivo para backend es validar:
-
-- Qué campos necesita enviar el frontend.
-- Qué estructura de datos espera el formulario.
-- Qué nombres de propiedades se están usando.
-- Qué validaciones visuales existen.
-- Qué endpoint debería consumir el frontend cuando el backend esté listo.
 
 ---
 
-## 9. Estructura importante del frontend
+## 10. Flujo principal para probar en local
 
-Archivos y carpetas relevantes:
+### Operador
+
+1. Iniciar sesión como operador.
+2. Entrar a `/incidents/new`.
+3. Crear un incidente.
+4. Confirmar que aparece en `/incidents`.
+5. Abrir el detalle.
+
+### Supervisor o manager
+
+1. Iniciar sesión como supervisor o manager.
+2. Abrir un incidente abierto.
+3. Cargar técnicos disponibles.
+4. Asignar técnico.
+5. Confirmar que el incidente pasa a `En proceso`.
+
+### Técnico
+
+1. Iniciar sesión como técnico asignado.
+2. Abrir el incidente asignado.
+3. Completar solución aplicada.
+4. Resolver/cerrar el incidente.
+5. Confirmar persistencia después de recargar.
+
+---
+
+## 11. Endpoints reales integrados
+
+### Incidentes / reportes
+
+```txt
+GET    /api/reportes/
+POST   /api/reportes/
+GET    /api/reportes/<id>/
+PATCH  /api/reportes/<id>/asignar/
+PATCH  /api/reportes/<id>/resolver/
+GET    /api/reportes/<id>/adjuntos/
+GET    /api/reportes/dashboard/
+```
+
+### Catálogos
+
+```txt
+GET /api/areas/
+GET /api/tipos-incidente/
+GET /api/causas-raiz/
+GET /api/usuarios/tecnicos/
+```
+
+> Para el selector de asignación se debe usar `GET /api/usuarios/tecnicos/`. No usar `GET /api/usuarios/` para cargar técnicos.
+
+---
+
+## 12. Estructura importante del frontend
 
 ```txt
 frontend/src/app
 ```
 
-Contiene las rutas principales de Next.js.
+Rutas de Next.js App Router.
 
 ```txt
 frontend/src/components
 ```
 
-Contiene componentes reutilizables de UI.
+Componentes reutilizables y secciones de UI.
 
 ```txt
-frontend/src/data
+frontend/src/components/auth
 ```
 
-Contiene datos mockeados usados temporalmente por el frontend.
+Login, guards, session badge y logout.
 
 ```txt
-frontend/src/app/incidents/new
+frontend/src/components/incidents
 ```
 
-Ruta del formulario de creación de incidentes.
+Formulario, listado, detalle, asignación y resolución de incidentes.
 
 ```txt
-frontend/src/app/incidents/[id]
+frontend/src/components/layout
 ```
 
-Ruta dinámica para ver el detalle de un incidente.
+Navbar, Sidebar y layout principal.
 
 ```txt
-frontend/src/app/reports
+frontend/src/lib
 ```
 
-Ruta relacionada con reportes o listado de incidentes.
+Capa de integración con API real y manejo de sesión no sensible.
+
+```txt
+frontend/src/hooks
+```
+
+Hooks de sesión y lógica compartida de cliente.
 
 ---
 
-## 10. Validar que el proyecto compile
+## 13. Validar build
 
-Antes de avisar que algo está listo, es recomendable correr:
+Antes de avisar que algo está listo:
 
 ```bash
 npm run build
 ```
 
-Este comando permite detectar errores que a veces no aparecen durante `npm run dev`.
-
-Si el build termina correctamente, el frontend está en condiciones de integrarse o revisarse.
+El build debe pasar sin errores antes de mergear o deployar.
 
 ---
 
-## 11. Errores comunes
+## 14. Errores comunes
 
 ### Error: `Could not read package.json`
 
-Probablemente estás parado en la carpeta incorrecta.
+Estás parado en la carpeta incorrecta.
 
-#### Solución
-
-Desde la raíz del repo:
+Solución:
 
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
-
-El comando `npm run dev` debe ejecutarse dentro de `frontend`.
 
 ---
 
@@ -228,78 +281,59 @@ Puede deberse a:
 - Diferencia entre mayúsculas y minúsculas.
 - Import incorrecto.
 
-Ejemplo:
+En Windows puede funcionar aunque el casing esté mal, pero en Linux/Vercel puede fallar.
+
+---
+
+### Error CORS
+
+Si el navegador bloquea requests al backend, revisar que el dominio del frontend esté agregado en el backend.
+
+Para cookies HttpOnly cross-site, backend debe permitir credenciales y el origin exacto del frontend.
+
+---
+
+### Render demora en responder
+
+Render puede tardar si el servicio está dormido. Para QA o demo, abrir la app unos minutos antes y ejecutar un login de prueba.
+
+---
+
+## 15. DevTools recomendado
+
+Durante pruebas, abrir Chrome DevTools.
+
+### Network
+
+Confirmar:
 
 ```txt
-ReportsClient
-reportsClient
+POST /api/auth/login/                  200
+GET  /api/auth/me/                     200
+GET  /api/reportes/                    200
+POST /api/reportes/                    200/201
+GET  /api/usuarios/tecnicos/           200
+PATCH /api/reportes/<id>/asignar/      200
+PATCH /api/reportes/<id>/resolver/     200
 ```
 
-En Windows puede funcionar aunque esté mal escrito, pero en Linux o en Vercel puede fallar si el nombre no coincide exactamente.
+### Application → Storage
+
+Confirmar:
+
+- No existe `access` token en `localStorage`.
+- No existe `refresh` token en `localStorage`.
+- Si existe `opscore-auth-session`, contiene solo datos no sensibles para UI.
+- Las cookies de sesión existen bajo el dominio del backend.
+- Las cookies son `HttpOnly`.
+- Las cookies son `Secure` en producción.
+- Las cookies usan `SameSite=None` en producción.
 
 ---
 
-### Error: puerto `3000` ocupado
+## 16. Comandos rápidos
 
-Si el puerto `3000` está ocupado, Next.js puede ofrecer otro puerto automáticamente, por ejemplo:
-
-```txt
-http://localhost:3001
-```
-
-Usar siempre la URL que indique la terminal.
-
----
-
-### Pantalla en blanco
-
-Revisar:
-
-1. La terminal donde corre `npm run dev`.
-2. La consola del navegador.
-3. Que se esté accediendo a la URL correcta.
-4. Que las dependencias hayan sido instaladas con `npm install`.
-
----
-
-## 12. Notas para integración con backend
-
-Cuando el backend tenga endpoints disponibles, el frontend debería consumirlos desde servicios o funciones separadas, no directamente desde los componentes visuales.
-
-Una estructura recomendada para el futuro sería:
-
-```txt
-frontend/src/services/incidents.ts
-```
-
-Ahí se podrían centralizar funciones como:
-
-```ts
-getIncidents()
-getIncidentById(id)
-createIncident(payload)
-updateIncidentStatus(id, payload)
-```
-
-Esto mantiene los componentes limpios y facilita cambiar datos mockeados por llamadas reales a la API.
-
----
-
-## 13. Flujo recomendado para backend
-
-1. Levantar el frontend con `npm run dev`.
-2. Revisar el formulario de incidentes.
-3. Identificar los campos necesarios.
-4. Comparar esos campos con el modelo del backend.
-5. Definir el contrato de datos entre frontend y backend.
-6. Probar la respuesta del backend con Postman, Insomnia o Swagger.
-7. Coordinar con frontend el endpoint final.
-
----
-
-## 14. Resumen rápido de comandos
-
-Desde la raíz del repo:
+Desde la raíz:
 
 ```bash
 git checkout develop
@@ -309,13 +343,7 @@ npm install
 npm run dev
 ```
 
-Luego abrir en el navegador:
-
-```txt
-http://localhost:3000
-```
-
-Para validar build:
+Validar build:
 
 ```bash
 npm run build
@@ -323,10 +351,10 @@ npm run build
 
 ---
 
-## 15. Mensaje corto para compartir con el equipo
+## 17. Mensaje corto para compartir con el equipo
 
 ```md
-Chicos, para probar el frontend de OpsCore no hay que abrir un index.html con Live Server porque el proyecto está hecho en Next.js.
+Para probar el frontend de OpsCore no hay que abrir un index.html con Live Server. El proyecto está hecho con Next.js.
 
 Desde la raíz del repo:
 
@@ -338,31 +366,29 @@ npm install
 npm run dev
 ```
 
-Después abren:
+Revisar que exista:
+
+```env
+NEXT_PUBLIC_API_URL=https://s04-26-equipo-19-web-app-development.onrender.com/api
+```
+
+Luego abrir:
 
 ```txt
 http://localhost:3000
 ```
 
-Rutas útiles para revisar:
+Flujo principal:
 
-```txt
-/incidents/new
-/reports
-/incidents/INC-001
-```
-
-El formulario todavía puede estar trabajando con datos mockeados, pero sirve para revisar campos, estructura del payload y preparar la integración con backend.
+Operador crea incidente → Supervisor asigna técnico → Técnico resuelve → Supervisor/Manager revisa trazabilidad.
 ```
 
 ---
 
 ## Nota final
 
-No conviene decir “testear en el HTML”, porque puede generar confusión.
+La forma correcta de validar este proyecto es:
 
-La forma correcta sería decir:
+> Testear el frontend en el navegador levantando Next.js con `npm run dev`.
 
-> **Testear el frontend en el navegador.**
-
-En Next.js no se trabaja abriendo un HTML suelto, sino levantando el servidor de desarrollo con `npm run dev`.
+No se debe testear abriendo un HTML suelto.
