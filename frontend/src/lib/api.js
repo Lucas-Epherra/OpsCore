@@ -239,13 +239,13 @@ export async function getIncidentTypes() {
  * Obtiene usuarios activos que pueden ser asignados como técnicos.
  *
  * Backend real:
- * GET /api/usuarios/
+ * GET /api/usuarios/tecnicos/
  *
  * @returns {Promise<Array>} Usuarios técnicos activos normalizados.
  */
 export async function getAssignableUsers() {
   try {
-    const response = await fetch(`${getApiUrl()}/usuarios/`, {
+    const response = await fetch(`${getApiUrl()}/usuarios/tecnicos/`, {
       method: "GET",
       credentials: "include",
       cache: "no-store",
@@ -259,7 +259,7 @@ export async function getAssignableUsers() {
       throw new Error(
         responseData?.detail ||
           responseData?.message ||
-          "No se pudieron obtener los usuarios asignables.",
+          "No se pudieron obtener los técnicos asignables.",
       );
     }
 
@@ -267,9 +267,7 @@ export async function getAssignableUsers() {
       return [];
     }
 
-    return responseData
-      .map(mapUsuarioToAssignableUser)
-      .filter((user) => user.isActive && user.role === "tecnico");
+    return responseData.map(mapUsuarioToAssignableUser);
   } catch (error) {
     if (error instanceof TypeError) {
       throw new Error(CONNECTION_ERROR_MESSAGE);
