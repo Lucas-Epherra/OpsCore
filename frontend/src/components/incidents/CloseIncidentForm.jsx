@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { resolveIncident } from "@/lib/api";
-import { INCIDENT_STATUS } from "@/lib/incidentStorage";
+import { INCIDENT_STATUS } from "@/constants/incidentStatus";
 import { formatDate } from "@/utils/formatDate";
 
 /**
@@ -24,8 +24,9 @@ export default function CloseIncidentForm({
   const [status, setStatus] = useState(currentStatus);
   const [resolvedAt, setResolvedAt] = useState(currentResolvedAt);
   const [resolutionNote, setResolutionNote] = useState("");
-  const [savedResolutionNote, setSavedResolutionNote] =
-    useState(currentResolutionNote);
+  const [savedResolutionNote, setSavedResolutionNote] = useState(
+    currentResolutionNote,
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");

@@ -4,14 +4,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import IncidentCard from "@/components/incidents/IncidentCard";
 import { getIncidents } from "@/lib/api";
-import { INCIDENT_STATUS } from "@/lib/incidentStorage";
-
+import { INCIDENT_STATUS } from "@/constants/incidentStatus";
 /**
- * Dashboard cliente para métricas operativas.
+ * Sincroniza incidentes reales desde la capa de API.
  *
- * Lee incidentes desde `lib/api.js`, manteniendo el componente desacoplado
- * del origen real de datos. Actualmente esa capa puede resolver datos desde
- * mock data o desde la API Django según exista sesión autenticada.
+ * La API usa cookies HttpOnly para autenticar la sesión contra Django.
  */
 export default function DashboardClient({ initialIncidents }) {
   const [displayedIncidents, setDisplayedIncidents] =
@@ -90,7 +87,9 @@ export default function DashboardClient({ initialIncidents }) {
    */
   const latestIncidents = useMemo(() => {
     return [...displayedIncidents]
-      .sort((a, b) => getSafeTimestamp(b.createdAt) - getSafeTimestamp(a.createdAt))
+      .sort(
+        (a, b) => getSafeTimestamp(b.createdAt) - getSafeTimestamp(a.createdAt),
+      )
       .slice(0, 2);
   }, [displayedIncidents]);
 

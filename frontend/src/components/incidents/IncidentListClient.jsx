@@ -6,10 +6,9 @@ import IncidentCard from "@/components/incidents/IncidentCard";
 import { getIncidents } from "@/lib/api";
 
 /**
- * Listado client-side de incidentes.
+ * Sincroniza incidentes reales desde Django.
  *
- * Lee incidentes desde la capa `lib/api.js`, que puede resolver datos desde
- * mock data o desde Django según exista sesión/token disponible.
+ * La lectura autenticada se ejecuta desde cliente para enviar cookies HttpOnly.
  */
 export default function IncidentListClient({ initialIncidents }) {
   const [visibleIncidents, setVisibleIncidents] = useState(initialIncidents);
