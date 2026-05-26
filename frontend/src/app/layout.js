@@ -1,6 +1,7 @@
 import { Geist, Geist_Mono } from "next/font/google";
 import Navbar from "@/components/layout/Navbar";
 import Sidebar from "@/components/layout/Sidebar";
+import AuthRouteGuard from "@/components/auth/AuthRouteGuard";
 import "./globals.css";
 
 // Fuente principal de la aplicación.
@@ -44,8 +45,7 @@ export default function RootLayout({ children }) {
         */}
         <div className="flex min-h-[calc(100vh-64px)]">
           <Sidebar />
-
-          <div className="flex-1">{children}</div>
+          <AuthRouteGuard>{children}</AuthRouteGuard>{" "}
         </div>
       </body>
     </html>
