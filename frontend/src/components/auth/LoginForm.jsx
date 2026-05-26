@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -15,8 +16,8 @@ const initialFormState = {
 /**
  * Formulario de login conectado a Django mediante cookies HttpOnly.
  *
- * El frontend no guarda access ni refresh token. El backend setea las cookies
- * y el frontend cachea únicamente datos no sensibles del usuario para pintar UI.
+ * El backend setea las cookies de sesión. El frontend cachea únicamente datos
+ * no sensibles del usuario para pintar UI y no guarda access/refresh tokens.
  *
  * @returns {JSX.Element} Formulario de autenticación.
  */
@@ -51,9 +52,9 @@ export default function LoginForm() {
   }
 
   /**
-   * Valida campos mínimos antes de llamar a la API.
+   * Valida campos mínimos antes de llamar a Django.
    *
-   * @returns {{ email?: string, password?: string }} Errores de formulario.
+   * @returns {{ email?: string, password?: string }} Errores del formulario.
    */
   function validateForm() {
     const newErrors = {};
@@ -205,15 +206,23 @@ export default function LoginForm() {
         </div>
       ) : null}
 
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="btn-primary w-full justify-center disabled:cursor-not-allowed disabled:opacity-60"
+      <button
+        type="submit"
+        disabled={isSubmitting}
+        className="btn-primary w-full justify-center disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {isSubmitting ? "Ingresando..." : "Ingresar"}
+      </button>
+
+      <p className="text-center text-sm leading-6 text-(--text-muted)">
+        El acceso está limitado a usuarios registrados del equipo OpsCore.{" "}
+        <Link
+          href="/"
+          className="font-bold text-(--brand-secondary) underline-offset-4 hover:underline"
         >
-          {isSubmitting ? "Ingresando..." : "Ingresar"}
-        </button>
-      </div>
+          Volver al inicio
+        </Link>
+      </p>
     </form>
   );
 }
