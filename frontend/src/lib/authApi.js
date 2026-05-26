@@ -6,14 +6,17 @@ const LOGIN_ERROR_MESSAGE =
 const LOGOUT_ERROR_MESSAGE =
   "No se pudo cerrar sesión correctamente. Intentá nuevamente.";
 
+const SESSION_ERROR_MESSAGE =
+  "No se pudo validar la sesión actual. Iniciá sesión nuevamente.";
+
 const CONNECTION_ERROR_MESSAGE =
   "Error de conexión. No se pudo conectar con el servidor.";
 
 /**
  * Ejecuta login real contra Django usando cookies HttpOnly.
  *
- * El backend debe setear las cookies `access` y `refresh`.
- * El frontend no guarda tokens ni los lee.
+ * El backend setea las cookies de sesión. El frontend no guarda ni lee tokens.
+ * Después del login se valida `/auth/me/` para confirmar que la cookie quedó activa.
  *
  * Endpoint:
  * POST /api/auth/login/
@@ -43,23 +46,15 @@ export async function loginUser({ email, password }) {
     const responseData = await safelyReadJson(response);
 
     if (!response.ok) {
-      throw new Error(
-        responseData?.detail || responseData?.message || LOGIN_ERROR_MESSAGE,
-      );
-    }
-
-    const userFromLogin = responseData?.usuario || responseData?.user;
-
-    if (userFromLogin) {
-      return {
-        user: normalizeAuthUser(userFromLogin),
-      };
+      throw new Error(getApiErrorMessage(responseData, LOGIN_ERROR_MESSAGE));
     }
 
     const currentUser = await getCurrentUser();
 
     if (!currentUser) {
-      throw new Error("No se pudo obtener el usuario autenticado.");
+      throw new Error(
+        "El login respondió correctamente, pero no se pudo validar la sesión. Cerrá sesión e intentá nuevamente.",
+      );
     }
 
     return {
@@ -101,11 +96,7 @@ export async function getCurrentUser() {
     }
 
     if (!response.ok) {
-      throw new Error(
-        responseData?.detail ||
-          responseData?.message ||
-          "No se pudo obtener la sesión actual.",
-      );
+      throw new Error(getApiErrorMessage(responseData, SESSION_ERROR_MESSAGE));
     }
 
     const user = responseData?.usuario || responseData?.user || responseData;
@@ -149,9 +140,7 @@ export async function logoutUser() {
     const responseData = await safelyReadJson(response);
 
     if (!response.ok && response.status !== 401 && response.status !== 403) {
-      throw new Error(
-        responseData?.detail || responseData?.message || LOGOUT_ERROR_MESSAGE,
-      );
+      throw new Error(getApiErrorMessage(responseData, LOGOUT_ERROR_MESSAGE));
     }
   } catch (error) {
     if (error instanceof TypeError) {
@@ -177,6 +166,91 @@ function normalizeAuthUser(user) {
     areaId: user.area_id ?? user.areaId ?? user.area ?? null,
     areaName: user.area_nombre ?? user.areaName ?? null,
   };
+}
+
+/**
+ * Extrae un mensaje legible desde errores de Django/DRF.
+ *
+ * Soporta formatos comunes:
+ * - { detail: "..." }
+ * - { message: "..." }
+ * - { mensaje: ["..."] }
+ * - { error: ["..."] }
+ * - { campo: ["..."] }
+ *
+ * @param {unknown} responseData - Body parseado de la respuesta.
+ * @param {string} fallbackMessage - Mensaje por defecto.
+ * @returns {string} Mensaje legible.
+ */
+function getApiErrorMessage(responseData, fallbackMessage) {
+  if (!responseData) {
+    return fallbackMessage;
+  }
+
+  if (typeof responseData === "string") {
+    return responseData;
+  }
+
+  if (typeof responseData !== "object") {
+    return fallbackMessage;
+  }
+
+  const preferredKeys = ["detail", "mensaje", "message", "error"];
+
+  for (const key of preferredKeys) {
+    const message = stringifyErrorValue(responseData[key]);
+
+    if (message) {
+      return message;
+    }
+  }
+
+  const firstError = Object.entries(responseData)[0];
+
+  if (!firstError) {
+    return fallbackMessage;
+  }
+
+  const [field, value] = firstError;
+  const message = stringifyErrorValue(value);
+
+  if (!message) {
+    return fallbackMessage;
+  }
+
+  return `${field}: ${message}`;
+}
+
+/**
+ * Convierte un valor de error posible en string.
+ *
+ * @param {unknown} value - Valor recibido desde la API.
+ * @returns {string} Mensaje convertido o string vacío.
+ */
+function stringifyErrorValue(value) {
+  if (!value) {
+    return "";
+  }
+
+  if (typeof value === "string") {
+    return value;
+  }
+
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => stringifyErrorValue(item))
+      .filter(Boolean)
+      .join(" ");
+  }
+
+  if (typeof value === "object") {
+    return Object.values(value)
+      .map((item) => stringifyErrorValue(item))
+      .filter(Boolean)
+      .join(" ");
+  }
+
+  return String(value);
 }
 
 /**
