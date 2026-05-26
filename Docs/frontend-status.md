@@ -1,38 +1,83 @@
-# OpsCore — Frontend Status
+# OpsCore — Documentation Update
 
-## Resumen
+## Overview
 
-OpsCore es una web app MVP para gestión de incidentes operativos.
+OpsCore is an MVP web application for operational incident management.
 
-El frontend ya se encuentra integrado con el backend real Django REST Framework desplegado en Render.
+The product helps teams replace informal incident tracking through WhatsApp, paper forms, or isolated spreadsheets with a centralized workflow for:
 
-El flujo principal del MVP está operativo:
+- Registering incidents.
+- Tracking incident status.
+- Assigning technical owners.
+- Recording applied solutions.
+- Preserving traceability.
+- Building an initial base for operational metrics.
 
-1. Usuario inicia sesión.
-2. Operador crea incidente.
-3. Incidente aparece en listado y detalle.
-4. Supervisor o manager asigna técnico.
-5. Técnico resuelve/cierra incidente.
-6. El estado final persiste en backend.
-7. Dashboard y reportes reflejan información operativa.
-
----
-
-## Stack frontend
-
-- Next.js App Router
-- React
-- JavaScript
-- Tailwind CSS v4
-- Backend Django REST Framework
-- Deploy frontend: Vercel
-- Deploy backend: Render
+The frontend is integrated with the real Django REST Framework backend deployed on Render, and the main MVP flow is functional.
 
 ---
 
-## Arquitectura frontend
+## Current MVP Status
 
-Estructura principal:
+The MVP currently supports the main operational flow:
+
+```txt
+A user logs in with real authentication.
+An operator creates an incident.
+The incident appears in the list and detail views.
+A supervisor assigns a technician.
+The assigned technician resolves/closes the incident.
+The final state persists in the backend.
+Dashboard and reports show operational information.
+```
+
+Current status:
+
+- Frontend integrated with the real backend.
+- Login working locally and from Vercel Preview.
+- Authentication handled with HttpOnly cookies.
+- CORS issues resolved.
+- Private routes protected.
+- Sidebar filtered by user role.
+- Pages visually protected by user role.
+- Incident creation, listing, detail, assignment, and resolution connected to the real API.
+- Supervisor technician assignment is working.
+- Old mock/local incident storage removed.
+- QA checklist and demo script documented in the repository.
+
+---
+
+## Technical Stack
+
+### Frontend
+
+- Next.js App Router.
+- React.
+- JavaScript.
+- Tailwind CSS v4.
+- Vercel deployment.
+- Reusable components.
+- Route guards.
+- Role-based UI guards.
+- Loading, error, and empty states.
+
+### Backend
+
+- Django REST Framework.
+- Render deployment.
+- HttpOnly cookie authentication.
+- Role-based permissions.
+- Real incident persistence.
+
+---
+
+## Repository
+
+```txt
+https://github.com/No-Country-simulation/S04-26-Equipo-19-Web-App-Development
+```
+
+Main structure:
 
 ```txt
 frontend/
@@ -48,32 +93,56 @@ frontend/
     constants/
     hooks/
     lib/
+
+Backend/
+Docs/
 ```
 
-Criterios aplicados:
+Internal documentation:
 
-- Componentes pequeños y reutilizables.
-- Server Components por defecto cuando aplica.
-- Client Components solo para interacción, sesión y consumo autenticado desde navegador.
-- JSDoc en componentes y lógica relevante.
-- HTML semántico y atributos de accesibilidad básicos.
-- Separación entre capa API, componentes de UI y lógica de permisos.
+```txt
+Docs/frontend-qa-checklist.md
+Docs/frontend-status.md
+Docs/demo-script.md
+```
 
 ---
 
-## Autenticación
+## Deployment
 
-La autenticación actual funciona con cookies HttpOnly gestionadas por backend.
+Backend API:
 
-El frontend:
+```txt
+https://s04-26-equipo-19-web-app-development.onrender.com/api
+```
 
-- Usa `credentials: "include"`.
-- No guarda `access` ni `refresh` token en `localStorage`.
-- No envía `Authorization: Bearer`.
-- Valida sesión con `GET /api/auth/me/`.
-- Cachea solo datos no sensibles del usuario para pintar UI.
+Frontend:
 
-Endpoints usados:
+```txt
+Vercel Preview / Production
+```
+
+Expected frontend environment variable:
+
+```txt
+NEXT_PUBLIC_API_URL=https://s04-26-equipo-19-web-app-development.onrender.com/api
+```
+
+---
+
+## Authentication
+
+Authentication works through HttpOnly cookies managed by the backend.
+
+The frontend:
+
+- Uses `credentials: "include"`.
+- Does not store access or refresh tokens in localStorage.
+- Does not send `Authorization: Bearer`.
+- Validates the active session with `GET /api/auth/me/`.
+- Caches only non-sensitive user data for UI rendering.
+
+Auth endpoints:
 
 ```txt
 POST /api/auth/login/
@@ -82,19 +151,41 @@ POST /api/auth/token/refresh/
 GET  /api/auth/me/
 ```
 
-Estado actual:
+---
 
-- Login funcionando en localhost.
-- Login funcionando desde Vercel Preview.
-- CORS funcionando.
-- Cookies HttpOnly funcionando.
-- Rutas autenticadas protegidas.
+## Roles
+
+Expected role flow:
+
+```txt
+operator   → creates/reports incidents
+supervisor → assigns technicians and reviews reports
+technician → resolves assigned incidents
+manager    → general access, reports, and assignment
+admin      → full access
+```
 
 ---
 
-## Rutas protegidas
+## Role-Based Navigation
 
-Rutas privadas:
+Sidebar navigation changes according to the authenticated user role.
+
+```txt
+operator   → Dashboard, Incidents, Report incident
+supervisor → Dashboard, Incidents, Reports
+technician → Dashboard, Incidents
+manager    → Dashboard, Incidents, Reports
+admin      → Dashboard, Incidents, Report incident, Reports
+```
+
+This is UX-level protection. Backend authorization remains the source of truth.
+
+---
+
+## Protected Routes
+
+Private routes:
 
 ```txt
 /dashboard
@@ -104,90 +195,39 @@ Rutas privadas:
 /reports
 ```
 
-Comportamiento esperado:
+Expected behavior:
 
-- Sin sesión: redirección a `/`.
-- Con sesión válida: acceso permitido.
-- La validación se hace contra `/api/auth/me/`.
+- Without session: redirect to `/`.
+- With valid session: access allowed.
+- Session validation is performed through `/api/auth/me/`.
 
 ---
 
-## Roles del producto
+## Role-Based Page Access
 
-Flujo esperado por rol:
+Some pages are visually protected by role:
 
 ```txt
-operador   → crea/reporta incidentes
-supervisor → asigna técnico
-tecnico    → resuelve incidentes asignados
-manager    → lectura general, reportes, asignación
-admin      → acceso total
-```
-
----
-
-## Navegación por rol
-
-La navegación lateral está filtrada según rol.
-
-### operador
-
-- Dashboard
-- Incidentes
-- Reportar incidente
-
-### supervisor
-
-- Dashboard
-- Incidentes
-- Reportes
-
-### tecnico
-
-- Dashboard
-- Incidentes
-
-### manager
-
-- Dashboard
-- Incidentes
-- Reportes
-
-### admin
-
-- Dashboard
-- Incidentes
-- Reportar incidente
-- Reportes
-
-Nota: esta es una protección de UX. La autorización real sigue siendo responsabilidad del backend.
-
----
-
-## Protección de páginas por rol
-
-Además de ocultar links en el sidebar, algunas páginas están protegidas visualmente por rol:
-
-```txt
-/incidents/new → operador, admin
+/incidents/new → operator, admin
 /reports       → supervisor, manager, admin
 ```
 
-Si un usuario intenta entrar manualmente a una ruta no permitida, la UI muestra un estado de acceso no disponible.
+If a user manually enters a page not allowed for their role, the UI displays an access-not-available state.
 
 ---
 
-## Endpoints integrados
+## Integrated Endpoints
 
 ### Auth
 
 ```txt
 POST /api/auth/login/
 POST /api/auth/logout/
+POST /api/auth/token/refresh/
 GET  /api/auth/me/
 ```
 
-### Reportes / Incidentes
+### Incidents / Reports
 
 ```txt
 GET    /api/reportes/
@@ -199,38 +239,40 @@ GET    /api/reportes/<id>/adjuntos/
 GET    /api/reportes/dashboard/
 ```
 
-### Catálogos
+### Catalogs
 
 ```txt
 GET /api/areas/
 GET /api/tipos-incidente/
 GET /api/causas-raiz/
-GET /api/usuarios/
+GET /api/usuarios/tecnicos/
+```
+
+> Important: the technician selector must use `GET /api/usuarios/tecnicos/`, not `GET /api/usuarios/`.
+
+---
+
+## Implemented Flow
+
+### 1. Login
+
+The backend validates credentials, sets HttpOnly cookies, and the frontend validates the session through `/api/auth/me/`.
+
+Expected endpoints:
+
+```txt
+POST /api/auth/login/
+GET  /api/auth/me/
 ```
 
 ---
 
-## Flujo implementado
+### 2. Incident Creation
 
-### 1. Login
-
-El usuario inicia sesión con email y contraseña.
-
-Resultado esperado:
-
-- Backend valida credenciales.
-- Backend setea cookies HttpOnly.
-- Frontend valida sesión con `/auth/me/`.
-- Usuario es redirigido a `/dashboard`.
-
----
-
-### 2. Creación de incidente
-
-Rol esperado:
+Expected roles:
 
 ```txt
-operador
+operator
 admin
 ```
 
@@ -240,17 +282,17 @@ Endpoint:
 POST /api/reportes/
 ```
 
-El formulario carga tipos reales desde:
+The form loads real incident types from:
 
 ```txt
 GET /api/tipos-incidente/
 ```
 
-La creación ya no usa datos mock ni persistencia local.
+Incident creation no longer uses mock data or local persistence.
 
 ---
 
-### 3. Listado de incidentes
+### 3. Incident List
 
 Endpoint:
 
@@ -258,20 +300,11 @@ Endpoint:
 GET /api/reportes/
 ```
 
-El listado muestra incidentes reales del backend, con datos adaptados para UI:
-
-- Título
-- Área
-- Tipo
-- Prioridad
-- Estado
-- Fecha
-- Reportante
-- Técnico asignado
+The list displays real backend incidents adapted for the UI.
 
 ---
 
-### 4. Detalle de incidente
+### 4. Incident Detail
 
 Endpoint:
 
@@ -279,33 +312,41 @@ Endpoint:
 GET /api/reportes/<id>/
 ```
 
-El detalle muestra:
+The detail view displays:
 
-- Descripción
-- Área
-- Tipo
-- Prioridad
-- Estado
-- Turno
-- Ubicación
-- Fechas
-- Reportante
-- Técnico asignado
-- Historial
-- Archivos
-- Solución aplicada si existe
+- Description.
+- Area.
+- Type.
+- Priority.
+- Status.
+- Shift.
+- Location.
+- Dates.
+- Reporter.
+- Assigned technician.
+- History.
+- Files.
+- Applied solution when available.
 
 ---
 
-### 5. Asignación de técnico
+### 5. Technician Assignment
 
-Endpoint:
+The supervisor and manager can assign technicians through the real backend flow.
+
+Technicians are loaded from the dedicated technicians endpoint:
+
+```txt
+GET /api/usuarios/tecnicos/
+```
+
+Assignment endpoint:
 
 ```txt
 PATCH /api/reportes/<id>/asignar/
 ```
 
-Body esperado:
+Expected body:
 
 ```json
 {
@@ -313,7 +354,7 @@ Body esperado:
 }
 ```
 
-Roles esperados:
+Expected roles:
 
 ```txt
 supervisor
@@ -321,14 +362,17 @@ manager
 admin
 ```
 
-Estado actual:
+Expected result:
 
-- Manager puede asignar.
-- Backend debe confirmar/corregir permiso para supervisor.
+- The selected technician is assigned to the incident.
+- The incident changes to an in-progress state.
+- The assigned technician persists after reload.
+- The detail view displays the assigned technician.
+- The history/traceability reflects the assignment when returned by the backend.
 
 ---
 
-### 6. Resolución de incidente
+### 6. Incident Resolution
 
 Endpoint:
 
@@ -336,99 +380,204 @@ Endpoint:
 PATCH /api/reportes/<id>/resolver/
 ```
 
-Body esperado:
+Expected body:
 
 ```json
 {
-  "solucion": "Descripción de la solución aplicada."
+  "solucion": "Description of the applied solution."
 }
 ```
 
-Rol esperado:
+Expected role:
 
 ```txt
-tecnico asignado
+assigned technician
 ```
 
-Resultado esperado:
+Expected result:
 
-- Estado cambia a `Cerrado`.
-- Se guarda solución.
-- Se registra fecha de resolución.
-- El cambio persiste en listado y detalle.
-
----
-
-## Limpieza técnica realizada
-
-Se eliminaron restos del flujo mock/local:
-
-- Persistencia local de incidentes.
-- Datos mock de incidentes.
-- Lista mock de técnicos.
-- Imports obsoletos relacionados con `incidentStorage`.
-
-Se movió `INCIDENT_STATUS` a constantes compartidas.
+- Status changes to closed/resolved.
+- Solution is saved.
+- Resolution date is registered.
+- The change persists in list and detail views.
 
 ---
 
-## Estados de UI
+## Demo Flow
 
-Se incorporaron estados reutilizables para:
-
-- Loading
-- Error
-- Empty state
-- Not found
-- Acceso no disponible
-
-Pantallas revisadas:
+Recommended flow:
 
 ```txt
-/dashboard
-/incidents
-/incidents/[id]
-/incidents/new
-/reports
+Login as operator
+→ Create incident
+→ View incident list
+→ Open incident detail
+→ Logout
+
+Login as supervisor
+→ Assign technician
+→ Confirm assigned technician and in-progress status
+→ Logout
+
+Login as technician
+→ Resolve incident
+→ View closed incident
+→ Logout
+
+Login as supervisor or manager
+→ Review dashboard/reports
+→ Review traceability
+```
+
+Suggested demo incident:
+
+```txt
+Title: Conveyor belt failure
+Description: The belt stopped during the production line and requires technical inspection.
+Area: Production
+Type: Mechanical failure
+Priority: High
+Shift: Morning
+Location: Line 2, packaging sector
+```
+
+Suggested solution:
+
+```txt
+The conveyor belt was inspected, the stop sensor was adjusted, and operation was verified during the shift.
 ```
 
 ---
 
 ## QA
 
-Existe checklist de QA en:
+A QA checklist exists at:
 
 ```txt
 Docs/frontend-qa-checklist.md
 ```
 
-Ese documento debe usarse para validar el flujo completo antes de la demo.
+It covers:
+
+- Login/logout.
+- Route protection.
+- Role-based navigation.
+- Incident creation.
+- Incident list and detail.
+- Supervisor technician assignment.
+- Technician resolution.
+- Dashboard and reports.
+- UI states.
+- Basic accessibility.
+- DevTools Network.
+- Cookies and storage.
+- Responsive checks.
+- Full demo flow.
+
+### QA must validate
+
+```txt
+GET /api/usuarios/tecnicos/
+PATCH /api/reportes/<id>/asignar/
+PATCH /api/reportes/<id>/resolver/
+```
+
+Expected assignment behavior:
+
+- Supervisor can load technicians.
+- Supervisor can assign a technician.
+- Manager can assign a technician.
+- Operator cannot assign a technician.
+- Technician cannot assign a technician.
+- Assigned technician persists after reload.
+- Assigned incident can be resolved by the technician.
 
 ---
 
-## Pendientes frontend
+## Cleanup Completed
 
-- Ejecutar QA completo con todos los roles.
-- Corregir bugs que aparezcan durante QA.
-- Revisar detalles responsive finales.
-- Revisar textos finales visibles para usuario.
-- Validar dashboard/reportes con datos reales suficientes.
+The old mock/local flow was removed:
 
----
+- Local incident persistence.
+- Mock incident data.
+- Mock technician list.
+- Obsolete imports related to `incidentStorage`.
 
-## Pendientes backend
+Current state:
 
-- Confirmar que `supervisor` pueda asignar técnico.
-- Confirmar credenciales válidas de prueba para todos los roles.
-- Confirmar si `manager` puede resolver incidentes o solo puede supervisar.
-- Confirmar si `admin` debe tener todas las acciones habilitadas.
-- Confirmar reglas de visibilidad de incidentes por área/rol.
-- Confirmar uso final de `/api/reportes/dashboard/`.
+- The main flow depends on the real backend.
+- Incident persistence happens in the backend.
+- Technicians are loaded from real backend users through `/api/usuarios/tecnicos/`.
 
 ---
 
-## Criterio de estado actual
+## Pending Frontend Items
 
-El frontend está en estado funcional de MVP.
+- Run full QA with all roles.
+- Fix bugs detected during QA.
+- Review final responsive details.
+- Review final user-facing copy.
+- Validate dashboard/reports with enough real data.
+- Evaluate whether dashboard should consume `/api/reportes/dashboard/` if it is not already fully integrated.
 
-El flujo ya puede demostrarse, con la salvedad de que la asignación por supervisor depende del ajuste final de permisos en backend.
+---
+
+## Pending Backend Items
+
+- Confirm valid test credentials for all roles.
+- Confirm final rules for manager and admin.
+- Confirm incident visibility rules by area/role.
+- Confirm whether technicians can only resolve assigned incidents.
+- Confirm whether operators can only see their own incidents or all incidents.
+- Confirm final use of `/api/reportes/dashboard/`.
+
+> Supervisor technician assignment is no longer listed as pending because the current cycle has been validated.
+
+---
+
+## Known Risks
+
+- Render may take longer to respond if the service is asleep.
+- Invalid or outdated test credentials can block login validation.
+- If there is little data, dashboard/reports may show limited metrics.
+- Production QA should be treated as final validation, not as a place to introduce new features.
+
+---
+
+## MVP Approval Criteria
+
+The MVP is ready for demo when:
+
+- Login works in Vercel Preview or Production.
+- Operator can create an incident.
+- Incident appears in the list.
+- Detail view loads correctly.
+- Supervisor can assign a technician.
+- Manager can assign a technician.
+- Assigned technician can resolve the incident.
+- Incident is closed and persisted.
+- Dashboard/reports load without errors.
+- Private routes are protected.
+- Navigation respects roles.
+- There are no CORS errors.
+- Tokens are not stored in localStorage.
+- The full cycle works after page reload.
+
+Validated core cycle:
+
+```txt
+Operator creates incident
+→ Supervisor assigns technician
+→ Technician resolves incident
+→ Supervisor / Manager reviews traceability
+```
+
+---
+
+## Final Status
+
+The MVP is in a functional state.
+
+The main operational workflow is connected to the real backend and ready for QA validation in the final deployed environment.
+
+Complete technical documentation is available in the repository under the `Docs/` folder.
