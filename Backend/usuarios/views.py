@@ -83,9 +83,18 @@ class LogoutView(APIView):
         except Exception:
             pass
 
+        is_production = not settings.DEBUG
         response = Response({"mensaje": "Sesión cerrada correctamente."})
-        response.delete_cookie('access_token', path='/')
-        response.delete_cookie('refresh_token', path='/')
+        response.delete_cookie(
+            'access_token',
+            path='/',
+            samesite='None' if is_production else 'Lax',
+        )
+        response.delete_cookie(
+            'refresh_token',
+            path='/',
+            samesite='None' if is_production else 'Lax',
+        )
         return response
 
 
