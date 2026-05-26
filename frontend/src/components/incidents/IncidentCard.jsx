@@ -4,13 +4,10 @@ import StatusBadge from "./StatusBadge";
 import { formatDate } from "@/utils/formatDate";
 
 /**
- * Card reutilizable para mostrar la información principal de un incidente.
+ * Card resumida de incidente.
  *
- * Se usa en el listado general y también en el dashboard.
- *
- * Recibe un objeto incident ya preparado por la capa superior.
- * En algunas pantallas, ese objeto puede venir combinado con cambios locales
- * guardados temporalmente en localStorage.
+ * Muestra información normalizada desde los reportes reales entregados por
+ * Django REST Framework.
  */
 export default function IncidentCard({ incident }) {
   const isClosed = incident.status === "Cerrado";
@@ -24,20 +21,20 @@ export default function IncidentCard({ incident }) {
 
   return (
     <article
-      className={`data-card ${cardStatusClass} p-5 transition hover:border-[var(--brand-accent)]`}
+      className={`data-card ${cardStatusClass} p-5 transition hover:border-(--brand-accent)`}
     >
       <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div>
           {/* ID visible para trazabilidad operativa */}
-          <p className="text-sm font-bold text-[var(--brand-secondary)]">
+          <p className="text-sm font-bold text-(--brand-secondary)">
             {incident.id}
           </p>
 
-          <h2 className="mt-1 text-xl font-bold text-[var(--text-primary)]">
+          <h2 className="mt-1 text-xl font-bold text-(--text-primary)">
             {incident.title}
           </h2>
 
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--text-muted)]">
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-(--text-muted)">
             {incident.description}
           </p>
         </div>
@@ -57,7 +54,7 @@ export default function IncidentCard({ incident }) {
         Si el incidente está cerrado y tiene resolvedAt,
         mostramos fecha de resolución. Si no, mostramos fecha de reporte.
       */}
-      <div className="mt-5 border-t border-[var(--border-muted)] pt-4 text-xs font-medium text-[var(--text-muted)]">
+      <div className="mt-5 border-t border-(--border-muted) pt-4 text-xs font-medium text-(--text-muted)">
         {footerLabel}: {formatDate(footerDate)}
       </div>
 
@@ -78,11 +75,11 @@ export default function IncidentCard({ incident }) {
 function InfoItem({ label, value }) {
   return (
     <div>
-      <p className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">
+      <p className="text-xs font-bold uppercase tracking-[0.12em] text-(--text-muted)">
         {label}
       </p>
 
-      <p className="mt-1 font-bold text-[var(--text-secondary)]">{value}</p>
+      <p className="mt-1 font-bold text-(--text-secondary)">{value}</p>
     </div>
   );
 }

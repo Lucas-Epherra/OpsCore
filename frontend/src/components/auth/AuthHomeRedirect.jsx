@@ -6,10 +6,10 @@ import { useEffect } from "react";
 import { useAuthSession } from "@/hooks/useAuthSession";
 
 /**
- * Redirige usuarios autenticados fuera de la pantalla de login/home.
+ * Redirige desde la home cuando existe una sesión autenticada.
  *
- * Como la sesión actual vive en localStorage, esta validación debe correr
- * del lado cliente. Si existe sesión, enviamos al usuario al dashboard.
+ * La sesión real se valida contra `/api/auth/me/`. localStorage solo se usa
+ * como cache visual de datos no sensibles del usuario.
  */
 export default function AuthHomeRedirect() {
   const router = useRouter();
