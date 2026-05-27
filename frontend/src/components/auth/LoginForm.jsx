@@ -215,9 +215,6 @@ export default function LoginForm() {
           Mantener sesión iniciada
         </label>
 
-        <span className="text-sm font-medium text-(--text-muted)">
-          Cookies HttpOnly
-        </span>
       </div>
 
       {errorMessage ? (
