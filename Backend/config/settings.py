@@ -70,6 +70,8 @@ CORS_ALLOWED_ORIGINS = [
     "http://localhost:3000",
     "http://localhost:3001",
     "http://localhost:5173",
+    "https://s04-26-equipo-19-web-app-development-b3zqhm4y4.vercel.app",
+    "https://s04-26-equipo-19-web-app-developmen.vercel.app",
 ]
 CORS_ALLOWED_ORIGIN_REGEXES = [
     r"^https://s04-26-equipo-19-web-app-development-[a-z0-9]+\.vercel\.app$",
@@ -89,6 +91,8 @@ CSRF_TRUSTED_ORIGINS = [
     "http://localhost:5173",
     "http://localhost:8000",
     "https://localhost:8000",
+    "https://s04-26-equipo-19-web-app-development-b3zqhm4y4.vercel.app",
+    "https://s04-26-equipo-19-web-app-developmen.vercel.app",
 ]
 
 ROOT_URLCONF = 'config.urls'
