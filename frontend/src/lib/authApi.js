@@ -13,27 +13,49 @@ const CONNECTION_ERROR_MESSAGE =
   "Error de conexión. No se pudo conectar con el servidor.";
 
 /**
+ * Construye URLs de API sin slash final cuando se usa el proxy interno.
+ *
+ * Esto evita redirects 308 en Vercel para requests POST.
+ *
+ * Con proxy:
+ * /api/backend/auth/login
+ *
+ * Con backend directo:
+ * https://backend/api/auth/login/
+ *
+ * @param {string} path - Path relativo sin slash inicial.
+ * @returns {string} URL final.
+ */
+function buildApiUrl(path) {
+  if (!API_URL) {
+    throw new Error("Falta configurar NEXT_PUBLIC_API_URL.");
+  }
+
+  const cleanBaseUrl = API_URL.replace(/\/$/, "");
+  const cleanPath = path.replace(/^\/|\/$/g, "");
+  const isInternalProxy = cleanBaseUrl.startsWith("/");
+
+  return isInternalProxy
+    ? `${cleanBaseUrl}/${cleanPath}`
+    : `${cleanBaseUrl}/${cleanPath}/`;
+}
+
+/**
  * Ejecuta login real contra Django usando cookies HttpOnly.
  *
  * El backend setea las cookies de sesión. El frontend no guarda ni lee tokens.
- * Después del login se valida `/auth/me/` para confirmar que la cookie quedó activa.
- *
- * Endpoint:
- * POST /api/auth/login/
+ * Después del login se valida `auth/me` para confirmar que la cookie quedó activa.
  *
  * @param {{ email: string, password: string }} credentials - Credenciales del usuario.
  * @returns {Promise<{ user: { id: string, name: string, email: string, role: string, areaId: number | null, areaName: string | null } }>} Sesión normalizada.
  */
 export async function loginUser({ email, password }) {
-  if (!API_URL) {
-    throw new Error("Falta configurar NEXT_PUBLIC_API_URL.");
-  }
-
   try {
-    const response = await fetch(`${API_URL}/auth/login/`, {
+    const response = await fetch(buildApiUrl("auth/login"), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        Accept: "application/json",
       },
       body: JSON.stringify({
         email,
@@ -72,19 +94,15 @@ export async function loginUser({ email, password }) {
 /**
  * Obtiene el usuario autenticado actual desde Django leyendo cookies HttpOnly.
  *
- * Endpoint:
- * GET /api/auth/me/
- *
  * @returns {Promise<{ id: string, name: string, email: string, role: string, areaId: number | null, areaName: string | null } | null>} Usuario autenticado o null.
  */
 export async function getCurrentUser() {
-  if (!API_URL) {
-    throw new Error("Falta configurar NEXT_PUBLIC_API_URL.");
-  }
-
   try {
-    const response = await fetch(`${API_URL}/auth/me/`, {
+    const response = await fetch(buildApiUrl("auth/me"), {
       method: "GET",
+      headers: {
+        Accept: "application/json",
+      },
       credentials: "include",
       cache: "no-store",
     });
@@ -120,19 +138,15 @@ export async function getCurrentUser() {
  *
  * El backend debe limpiar las cookies HttpOnly.
  *
- * Endpoint:
- * POST /api/auth/logout/
- *
  * @returns {Promise<void>}
  */
 export async function logoutUser() {
-  if (!API_URL) {
-    throw new Error("Falta configurar NEXT_PUBLIC_API_URL.");
-  }
-
   try {
-    const response = await fetch(`${API_URL}/auth/logout/`, {
+    const response = await fetch(buildApiUrl("auth/logout"), {
       method: "POST",
+      headers: {
+        Accept: "application/json",
+      },
       credentials: "include",
       cache: "no-store",
     });
