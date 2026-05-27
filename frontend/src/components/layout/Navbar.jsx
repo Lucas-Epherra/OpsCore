@@ -17,17 +17,17 @@ export default function Navbar() {
       <div className="mx-auto flex h-full w-full max-w-7xl items-center justify-between gap-3 px-4 md:px-6">
         <Link
           href="/"
-          className="flex min-w-0 shrink items-center rounded-sm focus:outline-none focus:ring-4 focus:ring-[rgba(255,122,0,0.22)]"
+          className="flex min-w-0 shrink items-center rounded-sm focus:outline-none"
           aria-label="Ir al inicio de OpsCore"
         >
-          <span className="relative block h-11 w-[min(54vw,190px)] shrink-0 sm:w-52.5 lg:h-11 lg:w-65">
+          <span className="relative block h-11 w-[min(58vw,200px)] shrink-0 overflow-visible sm:w-55 lg:h-13 lg:w-82.5 xl:h-13 xl:w-92.5">
             <Image
               src="/opscore-brand.png"
               alt="OpsCore Incident Management"
               fill
               priority
-              sizes="(max-width: 639px) 190px, (max-width: 1023px) 210px, 260px"
-              className="object-contain object-left"
+              sizes="(max-width: 639px) 200px, (max-width: 1023px) 220px, (max-width: 1279px) 330px, 370px"
+              className="origin-left object-contain object-left lg:scale-[1.12] xl:scale-[1.16]"
             />
           </span>
         </Link>
