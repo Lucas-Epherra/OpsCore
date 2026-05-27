@@ -13,7 +13,57 @@ Technician resolves the incident
 Supervisor / Manager reviews operational traceability
 ```
 
-The frontend is integrated with the Django REST Framework backend deployed on Render, and the frontend deployment is handled through Vercel.
+The frontend is deployed on Vercel. The backend is deployed on Render. Production browser requests are routed through a Next.js proxy at `/api/backend/*` to avoid mobile cross-site cookie issues.
+
+---
+
+## Production Validation Status
+
+Validated in production:
+
+- Login works on desktop.
+- Login works on mobile.
+- Responsive layout works on mobile/tablet.
+- Sidebar is hidden below desktop breakpoint.
+- Mobile/tablet navigation is available through hamburger drawer.
+- Password visibility toggle works in login form.
+- Navbar branding and favicon are updated.
+- Frontend API requests go through `/api/backend/*`.
+
+---
+
+## API Access Strategy
+
+Browser-facing API:
+
+```txt
+/api/backend
+```
+
+Server-side backend target:
+
+```txt
+https://s04-26-equipo-19-web-app-development.onrender.com/api
+```
+
+Required Vercel variables:
+
+```env
+NEXT_PUBLIC_API_URL=/api/backend
+BACKEND_API_URL=https://s04-26-equipo-19-web-app-development.onrender.com/api
+```
+
+Request flow:
+
+```txt
+Browser
+→ Vercel frontend domain
+→ /api/backend/*
+→ Next.js Route Handler
+→ Render Django REST API
+```
+
+The browser should not call Render directly.
 
 ---
 
@@ -23,21 +73,17 @@ The frontend is integrated with the Django REST Framework backend deployed on Re
 
 Operators can create operational incident reports from the frontend.
 
-The incident creation form sends data to the real backend endpoint:
+Browser-facing endpoint:
+
+```txt
+POST /api/backend/reportes
+```
+
+Backend endpoint:
 
 ```txt
 POST /api/reportes/
 ```
-
-The submitted incident can include:
-
-- Title
-- Description
-- Area
-- Incident type
-- Priority
-- Shift
-- Location / sector
 
 After creation, the incident is persisted in the backend database and becomes visible according to the authenticated user's role and permissions.
 
@@ -47,24 +93,22 @@ After creation, the incident is persisted in the backend database and becomes vi
 
 Supervisors can view incidents and assign an active technician to a selected incident.
 
-The technician selector uses the dedicated backend endpoint for available technicians:
+The technician selector uses:
+
+```txt
+GET /api/backend/usuarios/tecnicos
+```
+
+The proxy forwards to:
 
 ```txt
 GET /api/usuarios/tecnicos/
 ```
 
-This endpoint must be used instead of the generic users endpoint:
+The assignment action uses:
 
 ```txt
-GET /api/usuarios/
-```
-
-The generic users endpoint is restricted and should not be used by the assignment UI.
-
-The assignment action sends the selected technician ID to the backend:
-
-```txt
-PATCH /api/reportes/:id/asignar/
+PATCH /api/backend/reportes/:id/asignar
 ```
 
 Expected request body:
@@ -88,10 +132,10 @@ After a successful assignment:
 
 Technicians can access assigned incidents and register the applied solution.
 
-The resolution action uses the real backend endpoint:
+Resolution endpoint:
 
 ```txt
-PATCH /api/reportes/:id/resolver/
+PATCH /api/backend/reportes/:id/resolver
 ```
 
 Expected request body:
@@ -117,16 +161,14 @@ The MVP supports basic operational traceability across the incident lifecycle.
 
 The incident detail can display:
 
-- Current status
-- Reporter
-- Assigned technician
-- Assignment date
-- Resolution date
-- Resolution note
-- History entries
-- Related backend metadata
-
-This allows supervisors and managers to review the lifecycle of each operational incident.
+- Current status.
+- Reporter.
+- Assigned technician.
+- Assignment date.
+- Resolution date.
+- Resolution note.
+- History entries.
+- Related backend metadata.
 
 ---
 
@@ -137,142 +179,42 @@ This allows supervisors and managers to review the lifecycle of each operational
 | Operator | Can create incident reports |
 | Supervisor | Can view incidents and assign technicians |
 | Technician | Can resolve assigned incidents |
-| Manager | Can review operational data and access management views |
+| Manager | Can review operational data and assign technicians |
+| Admin | Extended or full access according to backend permissions |
 
 ---
 
-## Backend Integration Summary
+## Responsive Behavior
 
-The frontend consumes the real backend API through the `NEXT_PUBLIC_API_URL` environment variable.
+Desktop:
 
-Expected production API base URL:
+- Sidebar is visible.
+- Navbar shows brand and desktop actions.
 
-```txt
-https://s04-26-equipo-19-web-app-development.onrender.com/api
-```
+Mobile/tablet:
 
-Main integrated endpoints:
-
-```txt
-POST /api/auth/login/
-POST /api/auth/logout/
-GET /api/auth/me/
-
-GET /api/reportes/
-POST /api/reportes/
-GET /api/reportes/:id/
-PATCH /api/reportes/:id/asignar/
-PATCH /api/reportes/:id/resolver/
-
-GET /api/usuarios/tecnicos/
-GET /api/tipos-incidente/
-GET /api/areas/
-GET /api/causas-raiz/
-```
-
----
-
-## Frontend Integration Notes
-
-Frontend API calls are centralized in:
-
-```txt
-frontend/src/lib/api.js
-```
-
-Important implementation details:
-
-- The main incident lifecycle uses real backend endpoints.
-- The technician selector must call `/api/usuarios/tecnicos/`.
-- The assignment request must send the backend field `asignado_a`.
-- The frontend should not filter all users client-side to find technicians.
-- The generic `/api/usuarios/` endpoint should not be used for supervisor technician assignment.
-- The UI should show controlled errors for unauthorized actions.
-
----
-
-## Deployment Status
-
-The frontend is deployed on Vercel.
-
-The backend is deployed on Render.
-
-Before validating the production deployment, confirm that:
-
-- The latest frontend changes are merged into the production branch.
-- The latest backend changes are deployed on Render.
-- `NEXT_PUBLIC_API_URL` is configured in Vercel Production.
-- Backend CORS allows the production Vercel domain.
-- Demo/test users exist for each role.
-- The full MVP flow works after a page reload.
+- Sidebar is hidden.
+- Navbar shows hamburger menu.
+- Drawer shows authenticated user, role-based links and logout.
+- No horizontal overflow should appear.
 
 ---
 
 ## QA Scope
 
-QA should validate the following scenarios.
+QA should validate:
 
-### Authentication
-
-- User can log in with valid credentials.
-- Invalid credentials show a clear error.
-- Authenticated user remains recognized after page navigation.
-- Logout clears the session.
-- Unauthorized users cannot access protected views.
-
-### Operator Flow
-
-- Operator can create a new incident.
-- Created incident appears in the incident list.
-- Created incident persists after reload.
-
-### Supervisor Flow
-
-- Supervisor can view incidents.
-- Supervisor can load available technicians.
-- Supervisor can assign a technician.
-- Assigned incident changes to in-progress state.
-- Assigned technician persists after reload.
-- Supervisor does not receive `403 Forbidden` when loading technicians from `/api/usuarios/tecnicos/`.
-
-### Technician Flow
-
-- Technician can access assigned incidents.
-- Technician can resolve an assigned incident.
-- Resolution note persists after reload.
-- Incident status updates correctly after resolution.
-
-### Permission Checks
-
-- Operator cannot assign technicians.
-- Technician cannot assign technicians.
-- Supervisor can assign technicians.
-- Manager can assign technicians.
-- Restricted actions return controlled UI errors.
-
-### Production Smoke Test
-
-After production deployment, QA should validate:
-
-- Login works.
-- Incident creation works.
-- Technician assignment works.
-- Incident resolution works.
-- Data persists after reload.
-- No visible mock/demo text appears in the UI.
-- No critical request fails in the browser Network tab.
-
----
-
-## Known Technical Notes
-
-- The project uses Next.js App Router.
-- The frontend uses JavaScript and Tailwind CSS v4.
-- The frontend should keep Server Components by default when possible.
-- Client Components should be limited to interactive UI pieces.
-- Authentication relies on backend-managed session/cookie behavior.
-- Local mock data should not be used for the main incident lifecycle.
-- The production MVP should be validated with the same API base URL used by Vercel Production.
+- Login desktop.
+- Login mobile.
+- Password show/hide toggle.
+- Mobile/tablet hamburger navigation.
+- Operator incident creation.
+- Supervisor technician assignment.
+- Technician incident resolution.
+- Persistence after page reload.
+- Dashboard and reports.
+- Browser requests through `/api/backend/*`.
+- No direct browser requests to Render.
 
 ---
 

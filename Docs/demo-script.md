@@ -42,6 +42,20 @@ De esta forma, cada incidente queda trazado desde su creación hasta su cierre, 
 
 ---
 
+## Estado técnico para mencionar solo si preguntan
+
+- Frontend desplegado en Vercel.
+- Backend Django REST Framework desplegado en Render.
+- Autenticación real con cookies HttpOnly.
+- En producción, las requests del navegador pasan por el proxy interno de Next en `/api/backend/*`.
+- El proxy evita problemas de cookies cross-site en mobile.
+- La app funciona en desktop y mobile.
+- En mobile/tablet la navegación está disponible desde el menú hamburguesa.
+
+No dedicar demasiado tiempo a esto durante la demo salvo que lo pregunten.
+
+---
+
 ## Roles usados en la demo
 
 ### Operador
@@ -54,20 +68,16 @@ Acciones:
 - Crea un incidente.
 - Consulta incidentes.
 
----
-
 ### Supervisor
 
 Responsable de seguimiento operativo.
 
-Acciones esperadas:
+Acciones:
 
 - Inicia sesión.
 - Visualiza incidentes.
 - Asigna técnico.
 - Consulta reportes.
-
----
 
 ### Manager
 
@@ -79,8 +89,6 @@ Acciones:
 - Visualiza incidentes.
 - Asigna técnico.
 - Consulta dashboard/reportes.
-
----
 
 ### Técnico
 
@@ -106,8 +114,7 @@ Puntos a mencionar:
 - Acceso restringido a usuarios del sistema.
 - Autenticación real conectada al backend.
 - Sesión gestionada con cookies HttpOnly.
-
-No dedicar demasiado tiempo técnico salvo que pregunten.
+- El formulario permite mostrar/ocultar contraseña para mejorar UX mobile.
 
 ---
 
@@ -123,11 +130,13 @@ Puntos a mencionar:
 - El usuario queda autenticado.
 - Se muestra su rol.
 - La navegación se adapta a sus permisos.
+- En mobile/tablet la navegación se abre desde la hamburguesa.
 
 Resultado esperado:
 
 - Dashboard visible.
-- Sidebar con opciones de operador.
+- En desktop, sidebar con opciones de operador.
+- En mobile, drawer con opciones de operador.
 - Opción `Reportar incidente` disponible.
 
 ---
@@ -163,337 +172,108 @@ Puntos a mencionar:
 Resultado esperado:
 
 - Incidente creado correctamente.
-- Confirmación visual.
-- Incidente aparece en listado.
+- Incidente visible en listado.
+- Estado inicial abierto.
 
 ---
 
-### 4. Ver listado de incidentes
+### 4. Login como supervisor
 
 Acción:
 
-1. Entrar a `/incidents`.
-2. Mostrar el incidente creado.
+1. Cerrar sesión como operador.
+2. Iniciar sesión como supervisor.
+3. Abrir el incidente creado.
+4. Asignar técnico.
 
 Puntos a mencionar:
 
-- El listado permite ver estado, prioridad y datos principales.
-- Los estados permiten seguimiento rápido.
-- El equipo puede identificar incidentes abiertos, en proceso o cerrados.
+- El supervisor tiene permisos de seguimiento.
+- El selector de técnicos usa el endpoint dedicado de técnicos activos.
+- La asignación queda persistida en backend.
 
 Resultado esperado:
 
-- Incidente visible.
-- Estado inicial `Abierto`.
-- Prioridad visible.
-- Área y tipo visibles.
+- Técnicos disponibles cargan correctamente.
+- El supervisor asigna técnico.
+- El incidente cambia a `En proceso`.
+- El técnico asignado se muestra en el detalle.
 
 ---
 
-### 5. Ver detalle del incidente
+### 5. Login como técnico
 
 Acción:
 
-1. Abrir el incidente creado.
+1. Cerrar sesión como supervisor.
+2. Iniciar sesión como técnico asignado.
+3. Abrir el incidente.
+4. Registrar solución.
+5. Resolver/cerrar.
 
-Puntos a mencionar:
-
-- El detalle centraliza toda la información.
-- Se puede ver descripción completa, área, tipo, turno y ubicación.
-- También se visualizan historial y archivos si backend los devuelve.
-- Desde esta vista se ejecutan acciones según permisos.
-
-Resultado esperado:
-
-- Detalle cargado correctamente.
-- Acciones visibles según rol.
-
----
-
-### 6. Logout operador
-
-Acción:
-
-1. Cerrar sesión.
-
-Puntos a mencionar:
-
-- Logout limpia la sesión.
-- Las rutas privadas quedan protegidas.
-- El acceso depende de autenticación activa.
-
-Resultado esperado:
-
-- Usuario vuelve a pantalla inicial.
-- No puede entrar a rutas privadas sin sesión.
-
----
-
-### 7. Login como supervisor o manager
-
-Acción:
-
-1. Iniciar sesión como supervisor o manager.
-2. Entrar al detalle del incidente abierto.
-
-Puntos a mencionar:
-
-- Roles de supervisión pueden hacer seguimiento.
-- La navegación cambia según rol.
-- El formulario de creación no está disponible para roles que no reportan incidentes.
-
-Resultado esperado:
-
-- Dashboard visible.
-- Incidentes visible.
-- Reportes visible.
-- Acción de asignar técnico disponible si backend permite ese rol.
-
-Nota:
-
-Si el backend todavía no permite que `supervisor` asigne técnico, usar `manager` para la demo y aclarar que el permiso de supervisor queda como ajuste backend.
-
----
-
-### 8. Asignar técnico
-
-Acción:
-
-1. En el detalle del incidente, seleccionar técnico.
-2. Enviar asignación.
-
-Puntos a mencionar:
-
-- El técnico se obtiene desde usuarios reales del backend.
-- Solo técnicos activos deberían aparecer.
-- Al asignar, el incidente cambia a `En proceso`.
-- Se registra responsable y fecha de asignación.
-
-Resultado esperado:
-
-- Asignación exitosa.
-- Técnico visible en el detalle.
-- Estado cambia a `En proceso`.
-
-Endpoint involucrado:
+Solución sugerida:
 
 ```txt
-PATCH /api/reportes/<id>/asignar/
-```
-
----
-
-### 9. Logout supervisor/manager
-
-Acción:
-
-1. Cerrar sesión.
-
-Resultado esperado:
-
-- Vuelve a pantalla inicial.
-- Sesión anterior queda cerrada.
-
----
-
-### 10. Login como técnico
-
-Acción:
-
-1. Iniciar sesión como técnico asignado.
-2. Abrir el incidente asignado.
-
-Puntos a mencionar:
-
-- El técnico puede ver incidentes.
-- La acción principal del técnico es resolver/cerrar.
-- La UI evita mostrar acciones que no corresponden a su rol.
-
-Resultado esperado:
-
-- Técnico autenticado.
-- Incidente asignado visible.
-- Formulario de solución disponible.
-
----
-
-### 11. Resolver incidente
-
-Acción:
-
-1. Completar solución aplicada.
-2. Enviar cierre.
-
-Texto sugerido:
-
-```txt
-Se revisó la cinta transportadora, se ajustó el sensor de parada y se verificó el funcionamiento durante el turno.
+Se revisó la cinta, se ajustó el sensor de parada y se verificó funcionamiento durante el turno.
 ```
 
 Puntos a mencionar:
 
-- El cierre queda registrado en backend.
-- El estado pasa a `Cerrado`.
-- La solución queda visible en el detalle.
-- Se conserva trazabilidad del incidente.
+- El técnico registra la solución aplicada.
+- El incidente queda cerrado/resuelto.
+- La trazabilidad queda disponible para revisión.
 
 Resultado esperado:
 
 - Incidente cerrado.
-- Solución visible.
-- Fecha de resolución visible si backend la devuelve.
+- Solución visible en detalle.
+- Estado final persiste después de recargar.
 
-Endpoint involucrado:
+---
+
+### 6. Revisión como supervisor o manager
+
+Acción:
+
+1. Iniciar sesión como supervisor o manager.
+2. Abrir dashboard/reportes.
+3. Revisar listado y estado final.
+
+Puntos a mencionar:
+
+- La gestión deja de depender de WhatsApp o papel.
+- Cada incidente tiene responsable y estado.
+- El sistema permite revisar trazabilidad y apoyar decisiones operativas.
+
+---
+
+## Flujo completo resumido
 
 ```txt
-PATCH /api/reportes/<id>/resolver/
+Operador crea incidente
+→ Supervisor asigna técnico
+→ Técnico resuelve
+→ Supervisor / Manager revisa trazabilidad
 ```
 
 ---
 
-### 12. Mostrar dashboard
+## Checklist antes de presentar
 
-Acción:
-
-1. Volver a `/dashboard`.
-
-Puntos a mencionar:
-
-- El dashboard resume el estado operativo.
-- Permite visualizar cantidad de incidentes y estados.
-- Puede evolucionar hacia métricas más avanzadas usando `/api/reportes/dashboard/`.
-
-Resultado esperado:
-
-- Dashboard carga correctamente.
-- Métricas reflejan datos reales o derivados de reportes reales.
-
----
-
-### 13. Mostrar reportes
-
-Acción:
-
-1. Entrar a `/reports`.
-
-Puntos a mencionar:
-
-- Reportes ayuda a identificar patrones.
-- Métricas por área, tipo o estado ayudan a priorizar mejoras.
-- Es una base para análisis operativo y toma de decisiones.
-
-Resultado esperado:
-
-- Reportes cargan correctamente.
-- Si no hay suficientes datos, se muestra estado vacío claro.
-
----
-
-## Cierre de demo
-
-Mensaje sugerido:
-
-OpsCore permite pasar de registros dispersos a un flujo centralizado de gestión de incidentes.
-
-El MVP ya cubre el ciclo principal:
-
-1. Reporte.
-2. Seguimiento.
-3. Asignación.
-4. Resolución.
-5. Persistencia.
-6. Métricas iniciales.
-
-Esto genera trazabilidad, mejora la visibilidad operativa y deja una base escalable para incorporar reportes más avanzados, análisis de causa raíz y métricas de tiempos de respuesta.
-
----
-
-## Flujo resumido para presentar rápido
-
-```txt
-Login operador
-→ Crear incidente
-→ Ver listado
-→ Ver detalle
-→ Logout
-
-Login supervisor/manager
-→ Asignar técnico
-→ Logout
-
-Login técnico
-→ Resolver incidente
-→ Ver incidente cerrado
-
-Mostrar dashboard/reportes
-```
-
----
-
-## Puntos técnicos para mencionar si preguntan
-
-### Frontend
-
-- Next.js App Router.
-- React.
-- Tailwind CSS v4.
-- Componentes reutilizables.
-- Rutas protegidas.
-- Navegación filtrada por rol.
-- Estados de carga/error/vacío.
-- Consumo de API real.
-
-### Backend
-
-- Django REST Framework.
-- Auth con cookies HttpOnly.
-- Endpoints protegidos.
-- Permisos por rol.
-- Persistencia real de incidentes.
-
-### Seguridad
-
-- Tokens no se guardan en `localStorage`.
-- Sesión gestionada con cookies HttpOnly.
-- Backend mantiene autorización real.
-- Frontend aplica guards de UX.
-
----
-
-## Pendientes conocidos para mencionar con criterio
-
-No presentarlos como fallas graves, sino como próximos ajustes del MVP.
-
-- Ajuste final de permisos para que `supervisor` pueda asignar técnico si ese es el flujo definido.
-- Confirmación de reglas finales para `manager` y `admin`.
-- Mejora futura de dashboard usando endpoint específico `/api/reportes/dashboard/`.
-- Potencial expansión de reportes por causa raíz, área y tiempos de resolución.
-- Posible carga y visualización avanzada de adjuntos.
-
----
-
-## Errores a evitar durante la demo
-
-- No usar credenciales no confirmadas.
-- No mostrar passwords reales en pantalla.
-- No abrir DevTools salvo que sea necesario.
-- No probar datos no validados en vivo.
-- No depender de un usuario cuyo permiso backend todavía esté pendiente.
-- No explicar detalles técnicos de CORS/cookies salvo que pregunten.
-- No decir que el sistema está terminado; decir que es un MVP funcional.
-
----
-
-## Checklist rápido antes de presentar
-
-- [ ] Vercel Preview abre correctamente.
-- [ ] Backend Render está despierto.
-- [ ] Login funciona.
-- [ ] Credenciales confirmadas.
-- [ ] Hay al menos un técnico activo.
+- [ ] Login funciona en desktop.
+- [ ] Login funciona en mobile.
+- [ ] Mostrar/ocultar contraseña funciona.
+- [ ] Menú hamburguesa funciona en mobile/tablet.
 - [ ] Operador puede crear incidente.
-- [ ] Manager puede asignar técnico.
+- [ ] Supervisor puede asignar técnico.
 - [ ] Técnico puede resolver incidente.
-- [ ] Dashboard carga.
-- [ ] Reportes carga.
-- [ ] No hay errores visuales importantes.
+- [ ] Dashboard/reportes cargan.
+- [ ] No hay errores CORS.
+- [ ] Network muestra requests a `/api/backend/*`.
+- [ ] No hay requests directas del browser a Render.
+
+---
+
+## Frase de cierre
+
+OpsCore demuestra cómo un flujo operativo informal puede transformarse en un proceso trazable, asignable y medible, usando una aplicación web simple, mobile-first y conectada a backend real.

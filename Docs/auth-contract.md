@@ -4,7 +4,7 @@
 
 This document defines the current authentication contract between the OpsCore frontend and backend.
 
-The MVP already uses real authentication through the Django REST Framework backend deployed on Render. The strategy is based on backend-managed HttpOnly cookies.
+The MVP uses real authentication through the Django REST Framework backend deployed on Render. In production, browser requests go through a Next.js same-origin proxy to avoid mobile cross-site cookie issues.
 
 ---
 
@@ -19,6 +19,7 @@ The authentication layer currently supports:
 5. Identifying the user's role.
 6. Protecting private frontend routes.
 7. Rendering role-based navigation and page access.
+8. Mobile/desktop login through the production Vercel URL.
 
 Out of scope for the current MVP:
 
@@ -31,19 +32,27 @@ Out of scope for the current MVP:
 
 ---
 
-## Base URL
+## API Access Strategy
 
-Production backend API:
-
-```txt
-https://s04-26-equipo-19-web-app-development.onrender.com/api
-```
-
-Frontend environment variable:
+### Browser-facing base URL
 
 ```env
-NEXT_PUBLIC_API_URL=https://s04-26-equipo-19-web-app-development.onrender.com/api
+NEXT_PUBLIC_API_URL=/api/backend
 ```
+
+Browser requests must go to the same-origin Next.js proxy:
+
+```txt
+/api/backend/*
+```
+
+### Server-side backend target
+
+```env
+BACKEND_API_URL=https://s04-26-equipo-19-web-app-development.onrender.com/api
+```
+
+The proxy forwards requests from Vercel to Render server-side.
 
 ---
 
@@ -61,36 +70,54 @@ The backend:
 
 The frontend:
 
+- Calls the same-origin proxy at `/api/backend/*`.
 - Uses `credentials: "include"` in authenticated requests.
 - Does not store access tokens in `localStorage`.
 - Does not store refresh tokens in `localStorage`.
 - Does not send `Authorization: Bearer`.
-- Calls `GET /api/auth/me/` to validate session state.
+- Calls `/api/backend/auth/me` to validate session state.
 - Stores only non-sensitive user data for UI rendering when needed.
+
+---
+
+## Why the Proxy Exists
+
+Direct browser requests from Vercel to Render caused mobile authentication issues because cookies were cross-site.
+
+The proxy fixes the production flow:
+
+```txt
+Browser
+→ Vercel frontend domain
+→ /api/backend/*
+→ Next.js route handler
+→ Render Django API
+```
+
+This is required for reliable login in:
+
+- Mobile browsers.
+- Safari iOS.
+- Chrome iOS.
+- Embedded browsers such as WhatsApp WebView.
 
 ---
 
 ## Cookie Requirements
 
-For production cross-origin authentication, backend must support:
+The browser should receive session cookies from the same Vercel origin through the proxy response.
 
-```txt
-CORS_ALLOW_CREDENTIALS = True
-```
+Backend still needs to support authenticated cookie sessions.
 
-The production frontend origin must be allowed in CORS.
-
-Cookies should be:
+Production cookie expectations:
 
 ```txt
 HttpOnly
 Secure
-SameSite=None
+SameSite compatible with the proxy flow
 ```
 
-when running cross-site between Vercel and Render.
-
-If CSRF protection is enabled, the production frontend origin must also be added to trusted CSRF origins.
+The proxy strips backend `Domain` attributes from `Set-Cookie` so cookies are stored under the current frontend domain.
 
 ---
 
@@ -146,37 +173,19 @@ Manager
 Admin
 ```
 
-### Role Responsibilities
-
-```txt
-operador
-- Can create incident reports.
-- Can view allowed incident data according to backend rules.
-
-supervisor
-- Can view incidents.
-- Can assign technicians.
-- Can view reports.
-
-tecnico
-- Can view incidents relevant to their role.
-- Can resolve assigned incidents.
-
-manager
-- Can view dashboard and reports.
-- Can assign technicians if backend allows manager assignment.
-
-admin
-- Can access extended or full functionality depending on backend rules.
-```
-
-Backend remains the source of truth for permissions.
-
 ---
 
 # Endpoints
 
 ## 1. Login
+
+Browser-facing endpoint:
+
+```http
+POST /api/backend/auth/login
+```
+
+Backend target:
 
 ```http
 POST /api/auth/login/
@@ -189,13 +198,6 @@ POST /api/auth/login/
   "email": "operador@opscore.com",
   "password": "password"
 }
-```
-
-### Required fields
-
-```txt
-email
-password
 ```
 
 ### Expected success behavior
@@ -215,45 +217,21 @@ Backend should:
 Frontend should:
 
 1. Submit login request with `credentials: "include"`.
-2. Call `GET /api/auth/me/`.
+2. Call `/api/backend/auth/me`.
 3. Store only non-sensitive user data for UI.
 4. Redirect to `/dashboard`.
-
-### Invalid credentials response
-
-Expected status:
-
-```http
-401 Unauthorized
-```
-
-or:
-
-```http
-400 Bad Request
-```
-
-Expected body may include:
-
-```json
-{
-  "detail": "Invalid credentials"
-}
-```
-
-or:
-
-```json
-{
-  "message": "Invalid email or password"
-}
-```
-
-Frontend should extract a readable message from `detail`, `message`, or field errors.
 
 ---
 
 ## 2. Current authenticated user
+
+Browser-facing endpoint:
+
+```http
+GET /api/backend/auth/me
+```
+
+Backend target:
 
 ```http
 GET /api/auth/me/
@@ -268,93 +246,27 @@ Required for:
 - Showing role-based UI.
 - Redirecting unauthenticated users to `/`.
 
-Frontend request:
-
-```js
-fetch(`${API_URL}/auth/me/`, {
-  credentials: "include"
-});
-```
-
-### Success response
-
-Status:
-
-```http
-200 OK
-```
-
-Example response:
-
-```json
-{
-  "id": 1,
-  "nombre": "Operador",
-  "email": "operador@opscore.com",
-  "rol": "operador",
-  "area": 5,
-  "area_nombre": "Producción"
-}
-```
-
-### Unauthenticated response
-
-Status:
-
-```http
-401 Unauthorized
-```
-
-or:
-
-```http
-403 Forbidden
-```
-
-depending on backend behavior.
-
 ---
 
 ## 3. Logout
+
+Browser-facing endpoint:
+
+```http
+POST /api/backend/auth/logout
+```
+
+Backend target:
 
 ```http
 POST /api/auth/logout/
 ```
 
-This endpoint invalidates the current session.
+Expected behavior:
 
-Frontend request:
-
-```js
-fetch(`${API_URL}/auth/logout/`, {
-  method: "POST",
-  credentials: "include"
-});
-```
-
-Expected success response:
-
-```http
-200 OK
-```
-
-Frontend should then:
-
-- Clear non-sensitive cached user data.
-- Redirect to `/`.
-- Prevent access to private routes.
-
----
-
-## 4. Token refresh
-
-```http
-POST /api/auth/token/refresh/
-```
-
-This endpoint exists for backend session/token refresh behavior if needed.
-
-Frontend should not manually store refresh tokens. Any refresh logic must preserve the HttpOnly cookie strategy.
+- Backend invalidates the session/cookies.
+- Frontend clears non-sensitive cached user data.
+- User is redirected to `/`.
 
 ---
 
@@ -370,25 +282,17 @@ Frontend protected routes:
 /reports
 ```
 
-Public routes:
-
-```txt
-/
-```
-
 Expected behavior:
 
 - Without valid session: redirect to `/`.
 - With valid session: allow access.
 - With valid session but disallowed role: show access-not-available UI or rely on backend `403`.
 
-Frontend protection improves UX but is not security by itself. Backend must protect private API endpoints.
+Backend authorization remains the source of truth.
 
 ---
 
 # Role-Based UI Access
-
-Expected UI access:
 
 | Feature | operador | supervisor | tecnico | manager | admin |
 |---|---:|---:|---:|---:|---:|
@@ -399,48 +303,6 @@ Expected UI access:
 | Resolve incident | ❌ | ❌ | ✅ | Depends backend | Depends backend |
 | View reports | ❌ | ✅ | ❌ | ✅ | ✅ |
 
-Backend authorization remains the source of truth.
-
----
-
-# Error Format
-
-DRF may return errors in different shapes.
-
-Common examples:
-
-```json
-{
-  "detail": "Usted no tiene permiso para realizar esta acción."
-}
-```
-
-```json
-{
-  "email": ["Este campo es obligatorio."]
-}
-```
-
-Frontend should extract messages from:
-
-```txt
-detail
-message
-first validation field
-```
-
----
-
-# Expected HTTP Status Codes
-
-```txt
-200 OK              Successful login, me, logout
-400 Bad Request     Invalid request body or validation error
-401 Unauthorized    Invalid credentials or missing session
-403 Forbidden       Authenticated but without enough permissions
-500 Server Error    Unexpected backend error
-```
-
 ---
 
 # Frontend Integration Notes
@@ -448,6 +310,7 @@ first validation field
 Relevant frontend files:
 
 ```txt
+frontend/src/app/api/backend/[...path]/route.js
 frontend/src/lib/authApi.js
 frontend/src/lib/authStorage.js
 frontend/src/hooks/useAuthSession.js
@@ -461,11 +324,13 @@ frontend/src/components/auth/AuthSessionBadge.jsx
 
 Current behavior:
 
-- Login form sends credentials to the real backend.
-- Session is validated with `/api/auth/me/`.
-- Logout calls `/api/auth/logout/`.
+- Login form sends credentials to the internal Next proxy.
+- The proxy forwards the request to Django on Render.
+- Session is validated with `/api/backend/auth/me`.
+- Logout calls `/api/backend/auth/logout`.
 - Routes are guarded.
-- Sidebar navigation is filtered by role.
+- Sidebar is shown on desktop.
+- Mobile/tablet navigation is handled by a hamburger drawer.
 - Non-sensitive user data may be cached for UI only.
 - Tokens are not stored in frontend storage.
 
@@ -478,10 +343,12 @@ Validate in DevTools:
 ### Network
 
 ```txt
-POST /api/auth/login/     200
-GET  /api/auth/me/        200 after login
-POST /api/auth/logout/    200 or expected backend success
+POST /api/backend/auth/login     200
+GET  /api/backend/auth/me        200 after login
+POST /api/backend/auth/logout    200 or expected backend success
 ```
+
+The browser should not call Render directly.
 
 ### Application → Local Storage
 
@@ -492,10 +359,8 @@ POST /api/auth/logout/    200 or expected backend success
 
 ### Application → Cookies
 
-- Backend session cookies exist after login.
+- Session cookies exist after login.
 - Cookies are HttpOnly.
-- Cookies are Secure in production.
-- Cookies use SameSite=None in production.
 - Cookies are cleared or invalidated after logout.
 
 ---
@@ -504,29 +369,7 @@ POST /api/auth/logout/    200 or expected backend success
 
 The following items may still need final backend/product confirmation:
 
-1. Final CORS origins for Vercel Preview and Production domains.
-2. Final CSRF configuration if CSRF is enabled.
-3. Final production test users for all roles.
-4. Whether manager/admin can resolve incidents or only supervise.
-5. Final incident visibility by role and area.
-6. Whether technicians can only resolve assigned incidents.
-
----
-
-# Minimum Auth Contract for Current MVP
-
-The MVP requires:
-
-```txt
-POST /api/auth/login/
-POST /api/auth/logout/
-GET  /api/auth/me/
-```
-
-and, if backend session refresh is needed:
-
-```txt
-POST /api/auth/token/refresh/
-```
-
-All authenticated requests must support cookies with `credentials: "include"`.
+1. Final production test users for all roles.
+2. Whether manager/admin can resolve incidents or only supervise.
+3. Final incident visibility by role and area.
+4. Whether technicians can only resolve assigned incidents.

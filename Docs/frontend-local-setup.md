@@ -1,6 +1,6 @@
 # Guía para correr el Frontend de OpsCore en local
 
-Esta guía explica cómo levantar el frontend de **OpsCore** en una máquina local usando el backend real desplegado en Render.
+Esta guía explica cómo levantar el frontend de **OpsCore** en una máquina local usando el backend real desplegado en Render a través del proxy interno de Next.js.
 
 > **Importante:** OpsCore usa **Next.js App Router**. No se debe abrir un archivo `index.html` con Live Server. La aplicación se ejecuta con el servidor de desarrollo de Next.js y se prueba desde el navegador.
 
@@ -22,13 +22,9 @@ npm -v
 git --version
 ```
 
-Si alguno de esos comandos falla, primero hay que instalar la herramienta correspondiente.
-
 ---
 
 ## 2. Clonar el proyecto
-
-Desde la carpeta donde quieras guardar el proyecto:
 
 ```bash
 git clone https://github.com/No-Country-simulation/S04-26-Equipo-19-Web-App-Development.git
@@ -84,10 +80,29 @@ frontend/.env.local
 Contenido esperado:
 
 ```env
+NEXT_PUBLIC_API_URL=/api/backend
+BACKEND_API_URL=https://s04-26-equipo-19-web-app-development.onrender.com/api
+```
+
+### Importante
+
+`NEXT_PUBLIC_API_URL` debe apuntar al proxy interno de Next:
+
+```env
+NEXT_PUBLIC_API_URL=/api/backend
+```
+
+No debe apuntar directo a Render en producción ni en pruebas mobile:
+
+```env
 NEXT_PUBLIC_API_URL=https://s04-26-equipo-19-web-app-development.onrender.com/api
 ```
 
-> Esta variable debe apuntar al backend real de Render. No debe incluir slash final.
+El proxy está implementado en:
+
+```txt
+frontend/src/app/api/backend/[...path]/route.js
+```
 
 ---
 
@@ -97,7 +112,7 @@ NEXT_PUBLIC_API_URL=https://s04-26-equipo-19-web-app-development.onrender.com/ap
 npm run dev
 ```
 
-Luego abrir la URL indicada por Next.js, normalmente:
+Luego abrir:
 
 ```txt
 http://localhost:3000
@@ -122,22 +137,29 @@ Las rutas privadas requieren sesión activa validada contra el backend.
 
 ## 9. Autenticación local
 
-La autenticación funciona con cookies HttpOnly gestionadas por el backend.
+La autenticación funciona con cookies HttpOnly gestionadas por el backend y servidas al navegador mediante el proxy interno de Next.
 
 El frontend:
 
 - Usa `credentials: "include"` en requests autenticadas.
-- Valida sesión con `GET /api/auth/me/`.
+- Valida sesión con `GET /api/backend/auth/me`.
 - No guarda access tokens en `localStorage`.
 - No guarda refresh tokens en `localStorage`.
 - No envía `Authorization: Bearer`.
 
-Endpoints principales:
+Endpoints browser-facing:
+
+```txt
+POST /api/backend/auth/login
+POST /api/backend/auth/logout
+GET  /api/backend/auth/me
+```
+
+El proxy reenvía a:
 
 ```txt
 POST /api/auth/login/
 POST /api/auth/logout/
-POST /api/auth/token/refresh/
 GET  /api/auth/me/
 ```
 
@@ -173,28 +195,22 @@ GET  /api/auth/me/
 
 ## 11. Endpoints reales integrados
 
-### Incidentes / reportes
+Browser-facing endpoints esperados:
 
 ```txt
-GET    /api/reportes/
-POST   /api/reportes/
-GET    /api/reportes/<id>/
-PATCH  /api/reportes/<id>/asignar/
-PATCH  /api/reportes/<id>/resolver/
-GET    /api/reportes/<id>/adjuntos/
-GET    /api/reportes/dashboard/
+GET    /api/backend/reportes
+POST   /api/backend/reportes
+GET    /api/backend/reportes/<id>
+PATCH  /api/backend/reportes/<id>/asignar
+PATCH  /api/backend/reportes/<id>/resolver
+GET    /api/backend/reportes/dashboard
+GET    /api/backend/areas
+GET    /api/backend/tipos-incidente
+GET    /api/backend/causas-raiz
+GET    /api/backend/usuarios/tecnicos
 ```
 
-### Catálogos
-
-```txt
-GET /api/areas/
-GET /api/tipos-incidente/
-GET /api/causas-raiz/
-GET /api/usuarios/tecnicos/
-```
-
-> Para el selector de asignación se debe usar `GET /api/usuarios/tecnicos/`. No usar `GET /api/usuarios/` para cargar técnicos.
+> Para el selector de asignación se debe usar `/api/backend/usuarios/tecnicos`. No usar `/api/backend/usuarios` para cargar técnicos.
 
 ---
 
@@ -204,7 +220,7 @@ GET /api/usuarios/tecnicos/
 frontend/src/app
 ```
 
-Rutas de Next.js App Router.
+Rutas de Next.js App Router, incluyendo el proxy en `api/backend/[...path]/route.js`.
 
 ```txt
 frontend/src/components
@@ -213,34 +229,16 @@ frontend/src/components
 Componentes reutilizables y secciones de UI.
 
 ```txt
-frontend/src/components/auth
-```
-
-Login, guards, session badge y logout.
-
-```txt
-frontend/src/components/incidents
-```
-
-Formulario, listado, detalle, asignación y resolución de incidentes.
-
-```txt
 frontend/src/components/layout
 ```
 
-Navbar, Sidebar y layout principal.
+Navbar, Sidebar y navegación responsive mobile/tablet.
 
 ```txt
 frontend/src/lib
 ```
 
 Capa de integración con API real y manejo de sesión no sensible.
-
-```txt
-frontend/src/hooks
-```
-
-Hooks de sesión y lógica compartida de cliente.
 
 ---
 
@@ -252,88 +250,48 @@ Antes de avisar que algo está listo:
 npm run build
 ```
 
-El build debe pasar sin errores antes de mergear o deployar.
-
 ---
 
-## 14. Errores comunes
-
-### Error: `Could not read package.json`
-
-Estás parado en la carpeta incorrecta.
-
-Solución:
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
----
-
-### Error: `Module not found`
-
-Puede deberse a:
-
-- Archivo inexistente.
-- Carpeta mal escrita.
-- Diferencia entre mayúsculas y minúsculas.
-- Import incorrecto.
-
-En Windows puede funcionar aunque el casing esté mal, pero en Linux/Vercel puede fallar.
-
----
-
-### Error CORS
-
-Si el navegador bloquea requests al backend, revisar que el dominio del frontend esté agregado en el backend.
-
-Para cookies HttpOnly cross-site, backend debe permitir credenciales y el origin exacto del frontend.
-
----
-
-### Render demora en responder
-
-Render puede tardar si el servicio está dormido. Para QA o demo, abrir la app unos minutos antes y ejecutar un login de prueba.
-
----
-
-## 15. DevTools recomendado
+## 14. DevTools recomendado
 
 Durante pruebas, abrir Chrome DevTools.
 
 ### Network
 
-Confirmar:
+Confirmar que el navegador llama al proxy:
 
 ```txt
-POST /api/auth/login/                  200
-GET  /api/auth/me/                     200
-GET  /api/reportes/                    200
-POST /api/reportes/                    200/201
-GET  /api/usuarios/tecnicos/           200
-PATCH /api/reportes/<id>/asignar/      200
-PATCH /api/reportes/<id>/resolver/     200
+POST /api/backend/auth/login          200
+GET  /api/backend/auth/me             200
+GET  /api/backend/reportes            200
+POST /api/backend/reportes            200/201
+GET  /api/backend/usuarios/tecnicos   200
+PATCH /api/backend/reportes/<id>/asignar   200
+PATCH /api/backend/reportes/<id>/resolver  200
 ```
 
-### Application → Storage
+El navegador no debe llamar directo a:
 
-Confirmar:
+```txt
+https://s04-26-equipo-19-web-app-development.onrender.com/api
+```
 
-- No existe `access` token en `localStorage`.
-- No existe `refresh` token en `localStorage`.
-- Si existe `opscore-auth-session`, contiene solo datos no sensibles para UI.
-- Las cookies de sesión existen bajo el dominio del backend.
-- Las cookies son `HttpOnly`.
-- Las cookies son `Secure` en producción.
-- Las cookies usan `SameSite=None` en producción.
+---
+
+## 15. Responsive
+
+Validar:
+
+- Mobile: sidebar oculto.
+- Tablet: sidebar oculto.
+- Desktop: sidebar visible.
+- Mobile/tablet: menú hamburguesa visible.
+- Drawer mobile muestra usuario, rol, navegación y logout.
+- No hay overflow horizontal.
 
 ---
 
 ## 16. Comandos rápidos
-
-Desde la raíz:
 
 ```bash
 git checkout develop
@@ -348,47 +306,3 @@ Validar build:
 ```bash
 npm run build
 ```
-
----
-
-## 17. Mensaje corto para compartir con el equipo
-
-```md
-Para probar el frontend de OpsCore no hay que abrir un index.html con Live Server. El proyecto está hecho con Next.js.
-
-Desde la raíz del repo:
-
-```bash
-git checkout develop
-git pull origin develop
-cd frontend
-npm install
-npm run dev
-```
-
-Revisar que exista:
-
-```env
-NEXT_PUBLIC_API_URL=https://s04-26-equipo-19-web-app-development.onrender.com/api
-```
-
-Luego abrir:
-
-```txt
-http://localhost:3000
-```
-
-Flujo principal:
-
-Operador crea incidente → Supervisor asigna técnico → Técnico resuelve → Supervisor/Manager revisa trazabilidad.
-```
-
----
-
-## Nota final
-
-La forma correcta de validar este proyecto es:
-
-> Testear el frontend en el navegador levantando Next.js con `npm run dev`.
-
-No se debe testear abriendo un HTML suelto.
