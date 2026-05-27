@@ -19,6 +19,8 @@ export default function IncidentCard({ incident }) {
 
   const cardStatusClass = getIncidentCardStatusClass(incident.status);
 
+  const hasDescription = Boolean(incident.description?.trim());
+
   return (
     <article
       className={`data-card ${cardStatusClass} p-5 transition hover:border-(--brand-accent)`}
@@ -34,9 +36,11 @@ export default function IncidentCard({ incident }) {
             {incident.title}
           </h2>
 
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-(--text-muted)">
-            {incident.description}
-          </p>
+          {hasDescription ? (
+            <p className="mt-2 max-w-3xl text-sm leading-6 text-(--text-muted)">
+              {incident.description}
+            </p>
+          ) : null}
         </div>
 
         <StatusBadge status={incident.status} />
@@ -90,7 +94,7 @@ function InfoItem({ label, value }) {
 function getIncidentCardStatusClass(status) {
   const statusClassMap = {
     Abierto: "data-card-open",
-    "En progreso": "data-card-progress",
+    "En proceso": "data-card-progress",
     Cerrado: "data-card-resolved",
   };
 
