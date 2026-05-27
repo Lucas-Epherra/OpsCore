@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -142,8 +143,9 @@ function canViewNavItem(item, user) {
 /**
  * Sidebar principal de OpsCore.
  *
- * Muestra navegación filtrada por rol, estado del MVP y, cuando existe sesión,
- * información del usuario autenticado junto con la acción de logout.
+ * Muestra branding, navegación filtrada por rol, estado del MVP y,
+ * cuando existe sesión, información del usuario autenticado junto
+ * con la acción de logout.
  *
  * @returns {JSX.Element} Sidebar de navegación.
  */
@@ -165,24 +167,33 @@ export default function Sidebar() {
     >
       <div className="space-y-4 lg:sticky lg:top-4">
         <section className="rounded-md border border-(--border-muted) bg-(--surface) p-4 shadow-sm">
-          <div className="flex items-center gap-3">
-            <div
-              className="flex h-10 w-10 items-center justify-center rounded-md bg-(--brand-primary) text-sm font-black text-white"
-              aria-hidden="true"
-            >
-              OC
-            </div>
+          <Link
+            href="/"
+            className="group flex items-center gap-3 rounded-sm focus:outline-none focus:ring-4 focus:ring-[rgba(255,122,0,0.22)]"
+            aria-label="Ir al inicio de OpsCore"
+          >
+            <span className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md bg-(--brand-primary) shadow-sm transition group-hover:scale-[1.02]">
+              <Image
+                src="/opscore-logo.png"
+                alt=""
+                aria-hidden="true"
+                fill
+                priority
+                sizes="44px"
+                className="object-contain"
+              />
+            </span>
 
-            <div>
-              <p className="text-base font-black leading-tight text-(--text-primary)">
+            <span className="min-w-0">
+              <span className="block truncate text-base font-black leading-tight text-(--text-primary)">
                 OpsCore
-              </p>
+              </span>
 
-              <p className="text-sm leading-tight text-(--text-muted)">
+              <span className="block truncate text-sm leading-tight text-(--text-muted)">
                 Incident Management
-              </p>
-            </div>
-          </div>
+              </span>
+            </span>
+          </Link>
 
           <div className="mt-4 rounded-md border border-(--border-muted) bg-(--surface-soft) px-3 py-2">
             <p className="flex items-center gap-2 text-sm font-bold text-(--text-secondary)">
@@ -250,7 +261,7 @@ export default function Sidebar() {
                     <Link
                       href={item.href}
                       aria-current={isActive ? "page" : undefined}
-                      className={`group relative block rounded-md border px-4 py-3 transition hover:border-(--brand-accent) hover:bg-(--surface-soft) ${
+                      className={`group relative block rounded-md border px-4 py-3 transition hover:border-(--brand-accent) hover:bg-(--surface-soft) focus:outline-none focus:ring-4 focus:ring-[rgba(255,122,0,0.22)] ${
                         isActive
                           ? `${activeBorderColor} bg-(--surface-muted)`
                           : "border-transparent"
@@ -309,14 +320,14 @@ export default function Sidebar() {
             </div>
 
             <span className="rounded border border-(--border-soft) bg-(--surface-soft) px-3 py-1 text-xs font-black uppercase tracking-[0.08em] text-(--brand-secondary)">
-              Frontend
+              MVP
             </span>
           </div>
 
           <dl className="mt-4 grid grid-cols-3 gap-2">
             <div className="rounded-md border border-(--border-muted) bg-(--surface-soft) p-3 text-center">
               <dt className="text-[0.65rem] font-black uppercase tracking-[0.12em] text-(--text-muted)">
-                Vistas
+                Roles
               </dt>
               <dd className="mt-1 text-lg font-black text-(--text-primary)">
                 4
@@ -328,7 +339,7 @@ export default function Sidebar() {
                 API
               </dt>
               <dd className="mt-1 text-lg font-black text-(--text-primary)">
-                Auth
+                Real
               </dd>
             </div>
 
@@ -337,7 +348,7 @@ export default function Sidebar() {
                 QA
               </dt>
               <dd className="mt-1 text-lg font-black text-(--text-primary)">
-                Ready
+                Listo
               </dd>
             </div>
           </dl>
