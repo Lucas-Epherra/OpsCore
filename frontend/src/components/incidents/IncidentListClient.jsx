@@ -67,7 +67,9 @@ const initialFilters = {
  * @returns {JSX.Element} Listado filtrable de incidentes.
  */
 export default function IncidentListClient({ initialIncidents }) {
-  const [incidents, setIncidents] = useState(initialIncidents);
+  const [incidents, setIncidents] = useState(() => {
+    return sortIncidentsByNewest(initialIncidents);
+  });
   const [filters, setFilters] = useState(initialFilters);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -127,7 +129,7 @@ export default function IncidentListClient({ initialIncidents }) {
     try {
       const loadedIncidents = await getIncidents();
 
-      setIncidents(loadedIncidents);
+      setIncidents(sortIncidentsByNewest(loadedIncidents));
     } catch (error) {
       setErrorMessage(
         error?.message || "No se pudieron cargar los incidentes.",
@@ -339,4 +341,26 @@ function FilterSelect({ id, name, label, value, onChange, options }) {
       </select>
     </div>
   );
+}
+
+/**
+ * Ordena incidentes de más reciente a más antiguo.
+ *
+ * Usa `createdAt` como criterio principal y `id` numérico como fallback
+ * para mantener un orden estable si la fecha no está disponible.
+ *
+ * @param {Array} incidents - Incidentes normalizados.
+ * @returns {Array} Incidentes ordenados.
+ */
+function sortIncidentsByNewest(incidents) {
+  return [...incidents].sort((firstIncident, secondIncident) => {
+    const firstDate = new Date(firstIncident.createdAt || 0).getTime();
+    const secondDate = new Date(secondIncident.createdAt || 0).getTime();
+
+    if (secondDate !== firstDate) {
+      return secondDate - firstDate;
+    }
+
+    return Number(secondIncident.id) - Number(firstIncident.id);
+  });
 }
