@@ -12,6 +12,7 @@ import {
   incidentTypes,
   initialIncidentFormState,
 } from "@/constants/incidentOptions";
+import { useAuthSession } from "@/hooks/useAuthSession";
 import { createIncident, getIncidentTypes } from "@/lib/api";
 
 const CONNECTION_ERROR_MESSAGE =
@@ -25,8 +26,12 @@ const API_TYPE_VALUE_PREFIX = "api-type:";
  * Carga el catálogo real de tipos de incidente desde Django y envía:
  * - `tipo_incidente` cuando el usuario selecciona un tipo existente.
  * - `otro_tipo` solo cuando el usuario elige "Otro".
+ *
+ * El reportante no es editable: backend lo registra desde la sesión activa.
  */
 export default function IncidentForm() {
+  const authSession = useAuthSession();
+
   const [formData, setFormData] = useState(initialIncidentFormState);
   const [incidentTypeCatalog, setIncidentTypeCatalog] = useState([]);
   const [isLoadingTypes, setIsLoadingTypes] = useState(false);
@@ -38,6 +43,9 @@ export default function IncidentForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const isCustomTypeSelected = formData.type === CUSTOM_INCIDENT_TYPE_OPTION;
+
+  const reporterLabel = authSession.user?.name || "Usuario autenticado";
+  const reporterEmail = authSession.user?.email || "";
 
   /**
    * Opciones finales del select de tipos.
@@ -179,7 +187,6 @@ export default function IncidentForm() {
       priority: formData.priority,
       shift: formData.shift,
       location: formData.location.trim(),
-      reporterName: formData.reporterName.trim(),
       description: formData.description.trim(),
     };
   }
@@ -378,6 +385,26 @@ export default function IncidentForm() {
   return (
     <div className="mt-8 max-w-full overflow-hidden">
       <form onSubmit={handleSubmit} className="panel space-y-5 p-6">
+        <div className="rounded-md border border-(--border-muted) bg-(--surface-soft) p-4">
+          <p className="text-xs font-black uppercase tracking-[0.14em] text-(--text-muted)">
+            Reportado por
+          </p>
+
+          <p className="mt-2 text-base font-black text-(--text-primary)">
+            {authSession.isLoading ? "Validando usuario..." : reporterLabel}
+          </p>
+
+          {reporterEmail ? (
+            <p className="mt-1 text-sm font-medium text-(--text-muted)">
+              {reporterEmail}
+            </p>
+          ) : null}
+
+          <p className="mt-3 text-sm leading-6 text-(--text-muted)">
+            El reportante se registra automáticamente desde la sesión activa.
+          </p>
+        </div>
+
         <TextField
           id="title"
           name="title"
@@ -468,26 +495,15 @@ export default function IncidentForm() {
           />
         </div>
 
-        <div className="grid items-start gap-5 md:grid-cols-2">
-          <TextField
-            id="location"
-            name="location"
-            label="Sector o ubicación"
-            value={formData.location}
-            onChange={handleChange}
-            error={errors.location}
-            placeholder="Ej: Línea 2, sector envasado"
-          />
-
-          <TextField
-            id="reporterName"
-            name="reporterName"
-            label="Reportado por"
-            value={formData.reporterName}
-            onChange={handleChange}
-            placeholder="Nombre del operador"
-          />
-        </div>
+        <TextField
+          id="location"
+          name="location"
+          label="Sector o ubicación"
+          value={formData.location}
+          onChange={handleChange}
+          error={errors.location}
+          placeholder="Ej: Línea 2, sector envasado"
+        />
 
         <div className="form-group">
           <label htmlFor="description" className="form-label">

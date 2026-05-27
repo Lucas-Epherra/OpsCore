@@ -450,7 +450,7 @@ function mapReporteToIncident(reporte) {
   return {
     id: reporte.id ? String(reporte.id) : "",
     title: reporte.titulo || "Sin título",
-    description: reporte.descripcion || "Sin descripción disponible.",
+    description: reporte.descripcion || reporte.description || "",
     area: reporte.area_nombre || getFallbackAreaName(reporte.area),
     type:
       reporte.tipo_incidente_nombre ||
