@@ -2,10 +2,10 @@ import Image from "next/image";
 import Link from "next/link";
 
 /**
- * Links principales visibles en mobile.
+ * Links principales visibles en mobile intermedio.
  *
  * En desktop la navegación principal vive en el Sidebar.
- * El Navbar queda como barra superior de contexto y acción rápida.
+ * En mobile muy chico se prioriza evitar overflow horizontal.
  */
 const mobileLinks = [
   {
@@ -25,41 +25,41 @@ const mobileLinks = [
 /**
  * Barra superior principal de OpsCore.
  *
- * Usa el logo horizontal de marca en el navbar para reforzar identidad.
- * En mobile se prioriza que el logo se lea claro sin recortarse.
+ * Usa el logo horizontal de marca sin forzar ancho excesivo en mobile.
+ * Evita navegación visible en pantallas muy chicas para prevenir overflow.
  *
  * @returns {JSX.Element} Navbar principal de la aplicación.
  */
 export default function Navbar() {
   return (
-    <header className="sticky top-0 z-50 h-16 border-b border-(--border-muted) bg-(--surface)">
-      <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-3 px-4 md:px-6">
+    <header className="sticky top-0 z-50 h-16 w-full border-b border-(--border-muted) bg-(--surface)">
+      <div className="mx-auto flex h-full w-full max-w-7xl items-center justify-between gap-3 px-4 md:px-6">
         <Link
           href="/"
-          className="flex min-w-0 items-center rounded-sm focus:outline-none focus:ring-4 focus:ring-[rgba(255,122,0,0.22)]"
+          className="flex min-w-0 shrink items-center rounded-sm focus:outline-none focus:ring-4 focus:ring-[rgba(255,122,0,0.22)]"
           aria-label="Ir al inicio de OpsCore"
         >
-          <span className="relative block h-11 w-43 shrink-0 sm:h-11 sm:w-47 md:h-14 md:w-57.5">
+          <span className="relative block h-10 w-[148px] shrink-0 sm:w-[178px] md:w-[230px]">
             <Image
               src="/opscore-brand.png"
               alt="OpsCore Incident Management"
               fill
               priority
-              sizes="(max-width: 639px) 172px, (max-width: 767px) 188px, 230px"
+              sizes="(max-width: 639px) 148px, (max-width: 767px) 178px, 230px"
               className="object-contain object-left"
             />
           </span>
         </Link>
 
         <nav
-          className="hidden items-center gap-1.5 sm:flex md:hidden"
+          className="hidden min-w-0 items-center gap-1.5 sm:flex md:hidden"
           aria-label="Navegación principal mobile"
         >
           {mobileLinks.map((link) => (
             <Link
               key={link.href}
               href={link.href}
-              className="rounded-sm px-2.5 py-2 text-xs font-bold text-(--text-secondary) transition hover:bg-(--surface-soft) hover:text-(--text-primary) focus:outline-none focus:ring-4 focus:ring-[rgba(255,122,0,0.22)]"
+              className="rounded-sm px-2 py-2 text-xs font-bold text-(--text-secondary) transition hover:bg-(--surface-soft) hover:text-(--text-primary) focus:outline-none focus:ring-4 focus:ring-[rgba(255,122,0,0.22)]"
             >
               {link.label}
             </Link>

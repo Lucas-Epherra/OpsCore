@@ -143,9 +143,9 @@ function canViewNavItem(item, user) {
 /**
  * Sidebar principal de OpsCore.
  *
- * Muestra branding, navegación filtrada por rol, estado del MVP y,
- * cuando existe sesión, información del usuario autenticado junto
- * con la acción de logout.
+ * Se oculta en mobile para evitar overflow horizontal.
+ * En desktop muestra branding, navegación filtrada por rol, estado del MVP
+ * y, cuando existe sesión, información del usuario autenticado junto con logout.
  *
  * @returns {JSX.Element} Sidebar de navegación.
  */
@@ -162,7 +162,7 @@ export default function Sidebar() {
 
   return (
     <aside
-      className="w-full shrink-0 lg:w-[18rem]"
+      className="hidden shrink-0 lg:block lg:w-[18rem]"
       aria-label="Panel lateral de OpsCore"
     >
       <div className="space-y-4 lg:sticky lg:top-4">
