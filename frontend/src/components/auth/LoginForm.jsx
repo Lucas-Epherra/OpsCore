@@ -28,6 +28,7 @@ export default function LoginForm() {
   const [errors, setErrors] = useState({});
   const [errorMessage, setErrorMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isPasswordVisible, setIsPasswordVisible] = useState(false);
 
   /**
    * Actualiza campos controlados del formulario.
@@ -49,6 +50,15 @@ export default function LoginForm() {
     }));
 
     setErrorMessage("");
+  }
+
+  /**
+   * Alterna la visibilidad del campo contraseña.
+   *
+   * @returns {void}
+   */
+  function handleTogglePasswordVisibility() {
+    setIsPasswordVisible((currentValue) => !currentValue);
   }
 
   /**
@@ -155,18 +165,32 @@ export default function LoginForm() {
           Contraseña
         </label>
 
-        <input
-          id="password"
-          name="password"
-          type="password"
-          value={formData.password}
-          onChange={handleChange}
-          placeholder="Ingresá tu contraseña"
-          autoComplete="current-password"
-          className="form-control"
-          aria-invalid={Boolean(errors.password)}
-          aria-describedby={errors.password ? "password-error" : undefined}
-        />
+        <div className="relative">
+          <input
+            id="password"
+            name="password"
+            type={isPasswordVisible ? "text" : "password"}
+            value={formData.password}
+            onChange={handleChange}
+            placeholder="Ingresá tu contraseña"
+            autoComplete="current-password"
+            className="form-control pr-24"
+            aria-invalid={Boolean(errors.password)}
+            aria-describedby={errors.password ? "password-error" : undefined}
+          />
+
+          <button
+            type="button"
+            onClick={handleTogglePasswordVisibility}
+            className="absolute right-2 top-1/2 inline-flex -translate-y-1/2 items-center justify-center rounded-md px-3 py-1.5 text-xs font-black text-(--text-secondary) transition hover:bg-(--surface-soft) hover:text-(--text-primary) focus:outline-none"
+            aria-label={
+              isPasswordVisible ? "Ocultar contraseña" : "Mostrar contraseña"
+            }
+            aria-pressed={isPasswordVisible}
+          >
+            {isPasswordVisible ? "Ocultar" : "Mostrar"}
+          </button>
+        </div>
 
         {errors.password ? (
           <p

@@ -169,7 +169,7 @@ export default function Sidebar() {
         <section className="rounded-md border border-(--border-muted) bg-(--surface) p-4 shadow-sm">
           <Link
             href="/"
-            className="group flex items-center gap-3 rounded-sm focus:outline-none focus:ring-4 focus:ring-[rgba(255,122,0,0.22)]"
+            className="group flex items-center gap-3 rounded-sm focus:outline-none"
             aria-label="Ir al inicio de OpsCore"
           >
             <span className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md bg-(--brand-primary) shadow-sm transition group-hover:scale-[1.02]">
