@@ -165,24 +165,30 @@ export default function Sidebar() {
     >
       <div className="space-y-4 lg:sticky lg:top-4">
         <section className="rounded-md border border-(--border-muted) bg-(--surface) p-4 shadow-sm">
-          <div className="flex items-center gap-3">
-            <div
-              className="flex h-10 w-10 items-center justify-center rounded-md bg-(--brand-primary) text-sm font-black text-white"
-              aria-hidden="true"
-            >
-              OC
-            </div>
+          <Link
+            href="/"
+            className="flex items-center gap-3 rounded-sm focus:outline-none focus:ring-4 focus:ring-[rgba(255,122,0,0.22)]"
+            aria-label="Ir al inicio de OpsCore"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-(--brand-primary)">
+              <img
+                src="/opscore-logo.png"
+                alt=""
+                aria-hidden="true"
+                className="h-full w-full object-cover"
+              />
+            </span>
 
-            <div>
-              <p className="text-base font-black leading-tight text-(--text-primary)">
+            <span>
+              <span className="block text-base font-black leading-tight text-(--text-primary)">
                 OpsCore
-              </p>
+              </span>
 
-              <p className="text-sm leading-tight text-(--text-muted)">
+              <span className="block text-sm leading-tight text-(--text-muted)">
                 Incident Management
-              </p>
-            </div>
-          </div>
+              </span>
+            </span>
+          </Link>
 
           <div className="mt-4 rounded-md border border-(--border-muted) bg-(--surface-soft) px-3 py-2">
             <p className="flex items-center gap-2 text-sm font-bold text-(--text-secondary)">
@@ -316,7 +322,7 @@ export default function Sidebar() {
           <dl className="mt-4 grid grid-cols-3 gap-2">
             <div className="rounded-md border border-(--border-muted) bg-(--surface-soft) p-3 text-center">
               <dt className="text-[0.65rem] font-black uppercase tracking-[0.12em] text-(--text-muted)">
-                Vistas
+                Roles
               </dt>
               <dd className="mt-1 text-lg font-black text-(--text-primary)">
                 4
@@ -328,7 +334,7 @@ export default function Sidebar() {
                 API
               </dt>
               <dd className="mt-1 text-lg font-black text-(--text-primary)">
-                Auth
+                Real
               </dd>
             </div>
 
