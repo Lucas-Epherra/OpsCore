@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -142,8 +143,9 @@ function canViewNavItem(item, user) {
 /**
  * Sidebar principal de OpsCore.
  *
- * Muestra navegación filtrada por rol, estado del MVP y, cuando existe sesión,
- * información del usuario autenticado junto con la acción de logout.
+ * Muestra branding, navegación filtrada por rol, estado del MVP y,
+ * cuando existe sesión, información del usuario autenticado junto
+ * con la acción de logout.
  *
  * @returns {JSX.Element} Sidebar de navegación.
  */
@@ -167,24 +169,27 @@ export default function Sidebar() {
         <section className="rounded-md border border-(--border-muted) bg-(--surface) p-4 shadow-sm">
           <Link
             href="/"
-            className="flex items-center gap-3 rounded-sm focus:outline-none focus:ring-4 focus:ring-[rgba(255,122,0,0.22)]"
+            className="group flex items-center gap-3 rounded-sm focus:outline-none focus:ring-4 focus:ring-[rgba(255,122,0,0.22)]"
             aria-label="Ir al inicio de OpsCore"
           >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-(--brand-primary)">
-              <img
+            <span className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md bg-(--brand-primary) shadow-sm transition group-hover:scale-[1.02]">
+              <Image
                 src="/opscore-logo.png"
                 alt=""
                 aria-hidden="true"
-                className="h-full w-full object-cover"
+                fill
+                priority
+                sizes="44px"
+                className="object-contain"
               />
             </span>
 
-            <span>
-              <span className="block text-base font-black leading-tight text-(--text-primary)">
+            <span className="min-w-0">
+              <span className="block truncate text-base font-black leading-tight text-(--text-primary)">
                 OpsCore
               </span>
 
-              <span className="block text-sm leading-tight text-(--text-muted)">
+              <span className="block truncate text-sm leading-tight text-(--text-muted)">
                 Incident Management
               </span>
             </span>
@@ -256,7 +261,7 @@ export default function Sidebar() {
                     <Link
                       href={item.href}
                       aria-current={isActive ? "page" : undefined}
-                      className={`group relative block rounded-md border px-4 py-3 transition hover:border-(--brand-accent) hover:bg-(--surface-soft) ${
+                      className={`group relative block rounded-md border px-4 py-3 transition hover:border-(--brand-accent) hover:bg-(--surface-soft) focus:outline-none focus:ring-4 focus:ring-[rgba(255,122,0,0.22)] ${
                         isActive
                           ? `${activeBorderColor} bg-(--surface-muted)`
                           : "border-transparent"
@@ -315,7 +320,7 @@ export default function Sidebar() {
             </div>
 
             <span className="rounded border border-(--border-soft) bg-(--surface-soft) px-3 py-1 text-xs font-black uppercase tracking-[0.08em] text-(--brand-secondary)">
-              Frontend
+              MVP
             </span>
           </div>
 
@@ -343,7 +348,7 @@ export default function Sidebar() {
                 QA
               </dt>
               <dd className="mt-1 text-lg font-black text-(--text-primary)">
-                Ready
+                Listo
               </dd>
             </div>
           </dl>
