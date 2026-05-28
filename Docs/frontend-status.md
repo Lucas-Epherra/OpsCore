@@ -4,63 +4,49 @@
 
 OpsCore is an MVP web application for operational incident management.
 
-The product helps teams replace informal incident tracking through WhatsApp, paper forms, or isolated spreadsheets with a centralized workflow for:
+It replaces informal incident tracking through WhatsApp, paper forms or spreadsheets with a centralized flow for:
 
-- Registering incidents.
-- Tracking incident status.
-- Assigning technical owners.
+- Reporting incidents.
+- Assigning responsible technicians.
+- Tracking status.
 - Recording applied solutions.
 - Preserving traceability.
-- Building an initial base for operational metrics.
+- Reviewing operational metrics.
 
-The frontend is integrated with the real Django REST Framework backend deployed on Render. In production, browser requests go through a Next.js proxy hosted by the frontend app.
+The frontend is integrated with the real Django REST Framework backend deployed on Render. In production, browser requests go through the Next.js proxy at `/api/backend/*`.
 
 ---
 
 ## Current MVP Status
 
-The MVP currently supports the main operational flow:
+OpsCore is currently production-deployed and supports the main MVP workflow:
 
 ```txt
-A user logs in with real authentication.
-An operator creates an incident.
-The incident appears in list and detail views.
-A supervisor assigns a technician.
-The assigned technician resolves/closes the incident.
-The final state persists in the backend.
-Supervisor / Manager reviews traceability.
+Operator creates incident
+→ Supervisor receives internal alert and assigns technician
+→ Technician receives assignment alert and resolves incident
+→ Manager reviews dashboard metrics and traceability
 ```
 
-Current status:
+Implemented and validated:
 
-- Frontend integrated with the real backend.
-- Production login working on desktop.
-- Production login working on mobile.
-- Authentication handled with HttpOnly cookies.
-- Next.js proxy implemented at `/api/backend/*`.
-- Browser no longer calls Render directly in production.
-- Private routes protected.
-- Sidebar filtered by user role on desktop.
-- Mobile/tablet navigation handled by hamburger drawer.
-- Pages visually protected by user role.
-- Incident creation, listing, detail, assignment, and resolution connected to the real API.
-- Supervisor technician assignment is working.
-- Old mock/local incident storage removed from the main flow.
-- Password visibility toggle added to login form.
-- Branding/favicon updated.
-
----
-
-## Recent Production Fixes
-
-- Added Next.js backend proxy at `/api/backend/*`.
-- Updated auth requests to use same-origin proxy requests.
-- Fixed mobile login issues caused by cross-site cookies between Vercel and Render.
-- Added responsive mobile/tablet hamburger navigation.
-- Preserved desktop sidebar navigation.
-- Fixed mobile/tablet layout overflow.
-- Added password visibility toggle in login form.
-- Updated navbar branding and favicon.
+- Real authentication with HttpOnly cookies.
+- Same-origin Next.js proxy for backend requests.
+- Production login working on desktop and mobile.
+- Role-based redirects after login.
+- Role-based desktop and mobile navigation.
+- Private route protection.
+- Incident creation connected to backend.
+- Incident list and detail connected to backend.
+- Technician assignment connected to backend.
+- Incident resolution connected to backend.
+- Internal MVP alerts for supervisor and technician.
+- Resolution time display when backend provides timing data.
+- Weekly manager summary in dashboard.
+- Navigation and actions restricted by role.
+- Password visibility toggle.
+- Responsive mobile/tablet hamburger navigation.
+- Updated branding and favicon.
 
 ---
 
@@ -73,18 +59,17 @@ Current status:
 - JavaScript.
 - Tailwind CSS v4.
 - Vercel deployment.
-- Reusable components.
-- Route guards.
+- Route handlers for proxy.
+- Client-side session synchronization.
 - Role-based UI guards.
-- Next.js Route Handler proxy.
-- Loading, error, and empty states.
+- Reusable loading, error and empty states.
 
 ### Backend
 
 - Django REST Framework.
 - Render deployment.
 - HttpOnly cookie authentication.
-- Role-based permissions.
+- Role-based backend permissions.
 - Real incident persistence.
 
 ---
@@ -116,108 +101,167 @@ Request flow:
 Browser
 → Vercel frontend domain
 → /api/backend/*
-→ Next.js route handler
+→ Next.js Route Handler
 → Render Django REST API
 ```
 
-This avoids cross-site cookie issues in mobile browsers and embedded webviews.
+The browser should not call Render directly in production.
 
 ---
 
-## Authentication
+## Authentication Status
 
-Authentication works through HttpOnly cookies managed by the backend and proxied through the frontend domain.
+Authentication uses backend-managed HttpOnly cookies.
 
-The frontend:
+Frontend behavior:
 
 - Uses `credentials: "include"`.
-- Does not store access or refresh tokens in localStorage.
+- Validates session with `GET /api/backend/auth/me`.
+- Does not store access tokens in `localStorage`.
+- Does not store refresh tokens in `localStorage`.
 - Does not send `Authorization: Bearer`.
-- Validates the active session with `GET /api/backend/auth/me`.
 - Caches only non-sensitive user data for UI rendering.
 
 Browser-facing auth endpoints:
 
 ```txt
 POST /api/backend/auth/login
-POST /api/backend/auth/logout
 GET  /api/backend/auth/me
+POST /api/backend/auth/logout
 ```
 
 ---
 
-## Roles
+## Role Model
 
-Expected role flow:
+Current MVP roles:
 
-```txt
-operator   → creates/reports incidents
-supervisor → assigns technicians and reviews reports
-technician → resolves assigned incidents
-manager    → general access, reports, and assignment
-admin      → full or extended access
-```
+| Role | Main responsibility |
+| --- | --- |
+| operador | Creates incident reports |
+| supervisor | Reviews incidents and assigns technicians |
+| tecnico | Resolves assigned incidents |
+| manager | Reviews metrics and traceability |
+| admin | Optional broad access if available |
 
-Backend remains the source of truth for authorization.
+---
+
+## Role-Based Redirects
+
+| Role | Redirect |
+| --- | --- |
+| operador | `/incidents/new` |
+| supervisor | `/incidents` |
+| tecnico | `/incidents` |
+| manager | `/dashboard` |
+| admin | `/dashboard` |
+
+---
+
+## Current Role Access
+
+| Feature | operador | supervisor | tecnico | manager | admin |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| Dashboard | ❌ | ✅ | ✅ | ✅ | ✅ |
+| Incident list | ❌ | ✅ | ✅ assigned only | ✅ | ✅ |
+| Incident detail | ❌ | ✅ | ✅ assigned only | ✅ read-only | ✅ |
+| Create incident | ✅ | ❌ | ❌ | ❌ | ✅ |
+| Assign technician | ❌ | ✅ | ❌ | ❌ | ✅ |
+| Resolve incident | ❌ | ❌ | ✅ assigned only | ❌ | ✅ |
+| Reports | ❌ | ❌ | ❌ | ✅ | ✅ |
+
+Notes:
+
+- Technician visibility is filtered in frontend by assigned incident.
+- Manager is read-only for operational incidents in the current MVP.
+- Backend authorization remains the source of truth.
 
 ---
 
 ## Role-Based Navigation
 
-Desktop:
+### Desktop
 
-```txt
-Sidebar visible at lg and above.
-```
+- Sidebar visible at `lg` and above.
+- Navbar shows only allowed actions.
+- `Nuevo incidente` is visible only for roles that can create incidents.
 
-Mobile/tablet:
+### Mobile / Tablet
 
-```txt
-Sidebar hidden below lg.
-Hamburger drawer available from Navbar.
-Drawer shows user, role, role-based links and logout.
-```
+- Sidebar hidden below `lg`.
+- Hamburger drawer available from navbar.
+- Drawer shows authenticated user, role, allowed navigation and logout.
 
-Expected visibility:
+Expected navigation:
 
-```txt
-operator   → Dashboard, Incidents, Report incident
-supervisor → Dashboard, Incidents, Reports
-technician → Dashboard, Incidents
-manager    → Dashboard, Incidents, Reports
-admin      → Dashboard, Incidents, Report incident, Reports
-```
+| Role | Visible navigation |
+| --- | --- |
+| operador | Reportar incidente |
+| supervisor | Dashboard, Incidentes |
+| tecnico | Dashboard, Incidentes |
+| manager | Dashboard, Incidentes, Reportes |
+| admin | Dashboard, Incidentes, Reportar incidente, Reportes |
 
 ---
 
-## Protected Routes
+## Integrated Features
 
-Private routes:
+### Incident creation
 
-```txt
-/dashboard
-/incidents
-/incidents/[id]
-/incidents/new
-/reports
-```
+- Available to operator/admin.
+- Uses real incident type catalog when available.
+- Persists reports in backend.
+- Initial incident state is expected to be `Abierto`.
 
-Expected behavior:
+### Incident assignment
 
-- Without session: redirect to `/`.
-- With valid session: access allowed according to role.
-- Session validation is performed through `/api/backend/auth/me`.
+- Available to supervisor/admin.
+- Technician selector uses active technicians endpoint.
+- Assignment persists after reload.
+- Assigned incident moves to the operational follow-up state.
+
+### Incident resolution
+
+- Available to assigned technician/admin.
+- Stores solution note.
+- Closed state persists after reload.
+- Resolution time displays when backend provides `fecha_resolucion` or `tiempo_resolucion`.
+
+### Internal alerts
+
+MVP alert behavior:
+
+- Supervisor: open incidents requiring review/assignment.
+- Technician: assigned incidents pending resolution.
+
+These alerts are internal UI alerts, not push, email or realtime notifications.
+
+### Manager metrics
+
+Dashboard currently supports:
+
+- Created/open/resolved counts.
+- Average resolution time when timing data exists.
+- Weekly summary.
+- Grouping by area, incident type and root cause when available.
+
+Root cause status:
+
+- Frontend is prepared to display root-cause data.
+- Backend endpoint exists.
+- Catalog may be empty.
+- When no data exists, UI correctly shows `Sin causa raíz registrada`.
 
 ---
 
-## Integrated Endpoints
+## Main Browser-Facing Endpoints
 
 ### Auth
 
 ```txt
 POST /api/backend/auth/login
-POST /api/backend/auth/logout
 GET  /api/backend/auth/me
+POST /api/backend/auth/logout
 ```
 
 ### Incidents / Reports
@@ -228,7 +272,6 @@ POST   /api/backend/reportes
 GET    /api/backend/reportes/<id>
 PATCH  /api/backend/reportes/<id>/asignar
 PATCH  /api/backend/reportes/<id>/resolver
-GET    /api/backend/reportes/dashboard
 ```
 
 ### Catalogs
@@ -240,95 +283,88 @@ GET /api/backend/causas-raiz
 GET /api/backend/usuarios/tecnicos
 ```
 
-> Important: the technician selector must use `/api/backend/usuarios/tecnicos`, not the generic users endpoint.
-
----
-
-## Demo Flow
-
-Recommended flow:
+The technician selector must use:
 
 ```txt
-Login as operator
-→ Create incident
-→ View incident list
-→ Open incident detail
-→ Logout
-
-Login as supervisor
-→ Assign technician
-→ Confirm assigned technician and in-progress status
-→ Logout
-
-Login as technician
-→ Resolve incident
-→ View closed incident
-→ Logout
-
-Login as supervisor or manager
-→ Review dashboard/reports
-→ Review traceability
+GET /api/backend/usuarios/tecnicos
 ```
 
 ---
 
-## QA Must Validate
+## Current Production Validation
 
-```txt
-POST /api/backend/auth/login
-GET  /api/backend/auth/me
-GET  /api/backend/usuarios/tecnicos
-PATCH /api/backend/reportes/<id>/asignar
-PATCH /api/backend/reportes/<id>/resolver
-```
+Validated:
 
-Expected assignment behavior:
-
-- Supervisor can load technicians.
-- Supervisor can assign a technician.
-- Manager can assign a technician.
-- Operator cannot assign a technician.
-- Technician cannot assign a technician.
-- Assigned technician persists after reload.
-- Assigned incident can be resolved by the technician.
+- Login works on desktop.
+- Login works on mobile.
+- Same-origin proxy works.
+- Mobile/tablet hamburger navigation works.
+- Role redirects work.
+- Role navigation works.
+- Operator can create incident.
+- Supervisor can assign technician.
+- Technician can resolve assigned incident.
+- Manager can view dashboard metrics.
+- Internal alerts work for supervisor and technician.
+- Resolution time appears when backend provides timing data.
+- Browser requests use `/api/backend/*`.
 
 ---
 
-## Pending Frontend Items
+## Known Limitations / Post-MVP Items
 
-- Run full QA with all roles.
-- Fix bugs detected during QA.
-- Validate dashboard/reports with enough real data.
-- Confirm mobile/tablet navigation after every production deploy.
+### Backend authorization hardening
 
----
+Frontend currently applies role-based visibility and action guards. For a real production system, backend must strictly enforce:
 
-## Pending Backend/Product Items
+- Technician can only access assigned incidents.
+- Manager is read-only for operational actions.
+- Operator cannot list global incidents.
+- Supervisor cannot resolve as technician.
 
-- Confirm valid test credentials for all roles.
-- Confirm final rules for manager and admin.
-- Confirm incident visibility rules by area/role.
-- Confirm whether technicians can only resolve assigned incidents.
-- Confirm whether operators can only see their own incidents or all incidents.
-- Confirm final use of `/api/reportes/dashboard/`.
+### Root cause
+
+Root-cause analysis is prepared in frontend but depends on backend data:
+
+- Load root-cause catalog.
+- Allow root-cause selection during resolution.
+- Persist `causa_raiz`.
+- Return `causa_raiz_nombre`.
+
+### Notifications
+
+Current alerts are MVP internal alerts. Future improvements may include:
+
+- Persistent notification records.
+- Read/unread state in backend.
+- Notification bell.
+- Polling or realtime updates.
+- Optional email alerts.
+
+### Reporting
+
+Future reports may include:
+
+- Area trends.
+- Root-cause trends.
+- Technician workload.
+- Average resolution by area/type.
+- Date range filters.
 
 ---
 
 ## MVP Approval Criteria
 
-The MVP is ready for demo when:
+The frontend MVP is considered demo-ready when:
 
-- Login works in production desktop.
-- Login works in production mobile.
-- Operator can create an incident.
-- Incident appears in list.
-- Detail view loads correctly.
-- Supervisor can assign a technician.
-- Assigned technician can resolve the incident.
-- Incident is closed and persisted.
-- Dashboard/reports load without critical errors.
+- Production login works on desktop and mobile.
+- Role redirects are correct.
+- Role navigation is correct on desktop and mobile.
+- Operator can create incidents.
+- Supervisor can assign technicians.
+- Technician can resolve assigned incidents.
+- Manager can review dashboard metrics.
 - Private routes are protected.
-- Navigation respects roles.
-- No CORS errors appear.
 - Browser requests use `/api/backend/*`.
-- Tokens are not stored in localStorage.
+- No access/refresh tokens are stored in localStorage.
+- No critical CORS or backend errors block the main flow.

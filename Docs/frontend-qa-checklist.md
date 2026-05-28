@@ -1,351 +1,364 @@
 # OpsCore — Frontend QA Checklist
 
-## Objetivo
+## Purpose
 
-Este documento define el checklist de validación funcional del frontend para el MVP de OpsCore.
+This checklist validates the OpsCore frontend MVP against the current production workflow:
 
-El objetivo es verificar que el flujo principal de gestión de incidentes funcione correctamente desde el navegador usando backend real, autenticación real con cookies HttpOnly, proxy interno de Next.js y permisos por rol.
+```txt
+Operator creates incident
+→ Supervisor receives internal alert and assigns technician
+→ Technician receives assignment alert and resolves incident
+→ Manager reviews dashboard metrics and traceability
+```
 
----
+Scope:
 
-## Alcance del QA
-
-Este checklist cubre:
-
-- Autenticación real con Django REST Framework.
-- Proxy interno de Next.js en `/api/backend/*`.
-- Cookies HttpOnly.
-- Protección de rutas privadas.
-- Navegación condicionada por rol.
-- Navegación mobile/tablet con menú hamburguesa.
-- Creación de incidentes.
-- Listado y detalle de incidentes.
-- Asignación de técnico por supervisor, manager o admin.
-- Resolución/cierre de incidentes por técnico asignado.
-- Dashboard y reportes.
-- Estados de carga, error y vacío.
-- Validaciones básicas de accesibilidad.
-- Revisión de requests en DevTools.
-- Validación de producción o preview de Vercel.
+- Real authentication with Django REST Framework.
+- HttpOnly cookie session through Next.js proxy.
+- Role-based redirects, navigation and route guards.
+- Incident creation, listing, detail, assignment and resolution.
+- Internal alerts for supervisor and technician.
+- Dashboard metrics, weekly manager summary and resolution time.
+- Desktop, tablet and mobile navigation.
 
 ---
 
-## Entorno de prueba
+## Test Environments
 
-Validar preferentemente en:
+Validate at least one of:
 
 - Vercel Production.
 - Vercel Preview.
-- Localhost frontend contra backend Render usando el proxy de Next.
-- Chrome DevTools abierto en pestaña Network.
-- Dispositivo mobile real.
+- Localhost frontend against Render backend through the Next.js proxy.
 
-Variables esperadas del frontend:
+Expected frontend variables:
 
 ```env
 NEXT_PUBLIC_API_URL=/api/backend
 BACKEND_API_URL=https://s04-26-equipo-19-web-app-development.onrender.com/api
 ```
 
----
+The browser must call:
 
-## Estado esperado de integración
+```txt
+/api/backend/*
+```
 
-Antes de iniciar QA, confirmar:
-
-- [ ] El frontend carga correctamente.
-- [ ] El backend de Render responde.
-- [ ] El proxy `/api/backend/*` responde desde Vercel.
-- [ ] `POST /api/backend/auth/login` responde correctamente con credenciales válidas.
-- [ ] `GET /api/backend/auth/me` responde `200` después del login.
-- [ ] Las requests autenticadas usan cookies HttpOnly.
-- [ ] No se guarda `access` ni `refresh` token en `localStorage`.
-- [ ] No se usa `Authorization: Bearer` desde frontend.
-- [ ] Las rutas privadas redirigen a `/` cuando no hay sesión.
-- [ ] No hay errores CORS en consola.
-- [ ] No hay errores 500 en backend durante el flujo principal.
-- [ ] El navegador no llama directo a Render.
+The browser must not call Render directly.
 
 ---
 
-## Usuarios de prueba
+## Test Accounts
 
-Completar con credenciales válidas confirmadas por backend.
+Use valid team-provided credentials.
 
-> No commitear passwords reales si el repositorio es público. Usar este cuadro solo como referencia interna o reemplazar passwords por `***`.
+Do not commit real passwords.
 
-| Rol | Email | Password | Estado |
+| Role | Email | Password | Notes |
 | --- | --- | --- | --- |
-| operador | Pendiente | `***` | Pendiente |
-| supervisor | Pendiente | `***` | Pendiente |
-| tecnico | Pendiente | `***` | Pendiente |
-| manager | Pendiente | `***` | Pendiente |
-| admin | Pendiente | `***` | Pendiente |
+| operador | Team-provided | `***` | Creates incidents |
+| supervisor | Team-provided | `***` | Assigns technicians |
+| tecnico | Team-provided | `***` | Resolves assigned incidents |
+| manager | Team-provided | `***` | Reviews metrics |
+| admin | Optional | `***` | Broad access if available |
 
 ---
 
-## Flujo 1 — Login y sesión
+## Pre-QA Sanity Check
 
-### Caso 1.1 — Login válido desktop
-
-Pasos:
-
-1. Abrir la aplicación en desktop.
-2. Ingresar email y contraseña válidos.
-3. Opcional: usar el botón Mostrar/Ocultar contraseña.
-4. Enviar formulario.
-5. Confirmar redirección a `/dashboard`.
-
-Resultado esperado:
-
-- [ ] `POST /api/backend/auth/login` responde `200`.
-- [ ] `GET /api/backend/auth/me` responde `200`.
-- [ ] El usuario es redirigido a `/dashboard`.
-- [ ] Se muestra badge de sesión.
-- [ ] Se muestra rol correcto.
-- [ ] No se guarda `access` ni `refresh` token en `localStorage`.
-- [ ] La sesión se mantiene al recargar.
-
-### Caso 1.2 — Login válido mobile
-
-Pasos:
-
-1. Abrir la URL production desde un dispositivo mobile real.
-2. Ingresar email y contraseña válidos.
-3. Usar Mostrar/Ocultar contraseña.
-4. Enviar formulario.
-5. Confirmar redirección a `/dashboard`.
-
-Resultado esperado:
-
-- [ ] Login funciona en mobile.
-- [ ] No aparece error de validación de sesión.
-- [ ] Las requests pasan por `/api/backend/*`.
-- [ ] La sesión queda activa después de recargar.
-
-### Caso 1.3 — Login inválido
-
-- [ ] El backend responde error controlado.
-- [ ] El frontend muestra mensaje claro.
-- [ ] El usuario permanece en login.
-- [ ] No se accede a rutas privadas.
-
-### Caso 1.4 — Campos vacíos
-
-- [ ] Email vacío muestra validación local.
-- [ ] Contraseña vacía muestra validación local.
-- [ ] Email inválido muestra validación local.
-- [ ] No se dispara request innecesaria si fallan validaciones locales.
-
-### Caso 1.5 — Logout
-
-- [ ] Se ejecuta `POST /api/backend/auth/logout`.
-- [ ] Se limpia la sesión visual.
-- [ ] El usuario vuelve a `/`.
-- [ ] `/dashboard` redirige a `/` sin sesión.
+- [ ] Frontend loads successfully.
+- [ ] Backend on Render responds.
+- [ ] Proxy `/api/backend/*` works.
+- [ ] No CORS errors.
+- [ ] No critical `500` errors during the main flow.
+- [ ] `npm run build` passes locally before opening/merging PR.
+- [ ] Production deployment finishes successfully after merge to `main`.
 
 ---
 
-## Flujo 2 — Login UX
+## 1. Authentication
 
-Validar:
+### Valid Login
 
-- [ ] Password field está oculto por defecto.
-- [ ] Usuario puede mostrar contraseña.
-- [ ] Usuario puede ocultar contraseña nuevamente.
-- [ ] Toggle no limpia el valor del input.
-- [ ] Toggle tiene `aria-label` o equivalente accesible.
-- [ ] Toggle es usable con teclado.
-- [ ] Login funciona después de usar el toggle.
+For each role:
 
----
+- [ ] Login request uses `POST /api/backend/auth/login`.
+- [ ] Session validation uses `GET /api/backend/auth/me`.
+- [ ] Session persists after page refresh.
+- [ ] User badge shows correct role.
+- [ ] No `access` token is stored in localStorage.
+- [ ] No `refresh` token is stored in localStorage.
+- [ ] No browser request sends `Authorization: Bearer`.
 
-## Flujo 3 — Protección de rutas
+### Role Redirects
 
-Validar sin sesión activa:
+After login:
 
-- `/dashboard`
-- `/incidents`
-- `/incidents/new`
-- `/incidents/1`
-- `/reports`
+| Role | Expected redirect |
+| --- | --- |
+| operador | `/incidents/new` |
+| supervisor | `/incidents` |
+| tecnico | `/incidents` |
+| manager | `/dashboard` |
+| admin | `/dashboard` |
 
-Resultado esperado:
+Checklist:
 
-- [ ] Todas redirigen a `/`.
-- [ ] No se muestra contenido privado antes de validar sesión.
-- [ ] No aparece error visual roto.
-- [ ] No queda la app en estado de carga infinito.
+- [ ] Operador redirects to `/incidents/new`.
+- [ ] Supervisor redirects to `/incidents`.
+- [ ] Técnico redirects to `/incidents`.
+- [ ] Manager redirects to `/dashboard`.
 
----
+### Invalid Login
 
-## Flujo 4 — Navegación por rol
+- [ ] Empty email shows local validation.
+- [ ] Empty password shows local validation.
+- [ ] Invalid email shows local validation.
+- [ ] Wrong credentials show controlled error.
+- [ ] User remains on login screen.
+- [ ] No private route becomes accessible.
 
-### operador
+### Password Visibility
 
-- [ ] Ve `Dashboard`.
-- [ ] Ve `Incidentes`.
-- [ ] Ve `Reportar incidente`.
-- [ ] No ve `Reportes`.
+- [ ] Password is hidden by default.
+- [ ] Show/Hide toggle works.
+- [ ] Toggle does not clear input value.
+- [ ] Toggle is keyboard-accessible.
+- [ ] Login works after using the toggle.
 
-### supervisor
+### Logout
 
-- [ ] Ve `Dashboard`.
-- [ ] Ve `Incidentes`.
-- [ ] Ve `Reportes`.
-- [ ] Puede asignar técnico.
-
-### tecnico
-
-- [ ] Ve `Dashboard`.
-- [ ] Ve `Incidentes`.
-- [ ] No ve `Reportar incidente`.
-- [ ] No ve `Reportes`.
-
-### manager
-
-- [ ] Ve `Dashboard`.
-- [ ] Ve `Incidentes`.
-- [ ] Ve `Reportes`.
-- [ ] Puede asignar técnico.
+- [ ] Logout calls `POST /api/backend/auth/logout`.
+- [ ] Session UI clears.
+- [ ] User returns to `/`.
+- [ ] Private routes redirect to `/` after logout.
 
 ---
 
-## Flujo 5 — Mobile / Tablet Navigation
+## 2. Route Protection
 
-Validar en mobile y tablet:
+Validate without session:
 
-- [ ] Sidebar está oculto debajo de `lg`.
-- [ ] Navbar muestra menú hamburguesa.
-- [ ] Hamburguesa abre drawer lateral.
-- [ ] Drawer muestra información de usuario autenticado.
-- [ ] Drawer muestra rol activo.
-- [ ] Drawer muestra links según rol.
-- [ ] Drawer permite logout.
-- [ ] Drawer se cierra al navegar.
-- [ ] Drawer se cierra con botón cerrar.
-- [ ] No hay overflow horizontal.
-- [ ] El contenido principal sigue usable.
+| Route | Expected |
+| --- | --- |
+| `/dashboard` | Redirect/access denied |
+| `/incidents` | Redirect/access denied |
+| `/incidents/new` | Redirect/access denied |
+| `/incidents/1` | Redirect/access denied |
+| `/reports` | Redirect/access denied |
 
----
+Checklist:
 
-## Flujo 6 — Operador crea incidente
-
-Usuario requerido: `operador`.
-
-Resultado esperado:
-
-- [ ] `GET /api/backend/tipos-incidente` responde `200`.
-- [ ] `POST /api/backend/reportes` responde `201` o `200`.
-- [ ] El incidente se crea en backend.
-- [ ] El incidente aparece en `/incidents`.
-- [ ] El incidente aparece con estado `Abierto`.
-- [ ] El incidente persiste después de recargar.
+- [ ] Private content is not visible before session validation.
+- [ ] No infinite loading state.
+- [ ] No broken error state.
 
 ---
 
-## Flujo 7 — Listado y detalle de incidentes
+## 3. Role-Based Navigation
 
-Resultado esperado:
+Validate both desktop sidebar/navbar and mobile hamburger drawer.
 
-- [ ] `GET /api/backend/reportes` responde `200`.
-- [ ] El listado muestra incidentes reales.
-- [ ] El detalle carga desde `GET /api/backend/reportes/<id>`.
-- [ ] El detalle muestra título, descripción, área, tipo, prioridad, estado, turno y ubicación.
-- [ ] El detalle muestra técnico asignado si existe.
-- [ ] Historial y archivos no rompen si vienen vacíos.
+### Operador
 
----
+- [ ] Sees `Reportar incidente`.
+- [ ] Does not see `Dashboard`.
+- [ ] Does not see `Incidentes`.
+- [ ] Does not see `Reportes`.
+- [ ] Does not see global `Nuevo incidente` CTA outside the reporting flow.
 
-## Flujo 8 — Asignación de técnico
+### Supervisor
 
-Usuarios esperados:
+- [ ] Sees `Dashboard`.
+- [ ] Sees `Incidentes`.
+- [ ] Does not see `Reportar incidente`.
+- [ ] Does not see `Reportes`.
+- [ ] Can access incident detail.
+- [ ] Can assign technician.
 
-- `supervisor`
-- `manager`
-- `admin`
+### Técnico
 
-Endpoint de carga de técnicos:
+- [ ] Sees `Dashboard`.
+- [ ] Sees `Incidentes`.
+- [ ] Does not see `Reportar incidente`.
+- [ ] Does not see `Reportes`.
+- [ ] Sees assigned incidents.
+- [ ] Does not see unrelated incidents when backend data allows strict filtering.
 
-```txt
-GET /api/backend/usuarios/tecnicos
-```
+### Manager
 
-Endpoint de asignación:
-
-```txt
-PATCH /api/backend/reportes/<id>/asignar
-```
-
-Resultado esperado:
-
-- [ ] Se listan técnicos activos.
-- [ ] Supervisor puede asignar técnico.
-- [ ] Manager puede asignar técnico.
-- [ ] `PATCH` responde `200`.
-- [ ] Estado cambia a `En proceso`.
-- [ ] Técnico asignado persiste después de recargar.
-
-Casos negativos:
-
-- [ ] `operador` no puede asignar técnico.
-- [ ] `tecnico` no puede asignar técnico.
-- [ ] Frontend muestra mensaje claro si backend devuelve `403`.
+- [ ] Sees `Dashboard`.
+- [ ] Sees `Incidentes`.
+- [ ] Sees `Reportes`.
+- [ ] Does not see `Reportar incidente`.
+- [ ] Can review incident detail in read-only mode.
+- [ ] Cannot assign technician.
+- [ ] Cannot resolve incident.
 
 ---
 
-## Flujo 9 — Técnico resuelve incidente
+## 4. Mobile / Tablet Navigation
 
-Usuario requerido: `tecnico` asignado.
+Validate at mobile and tablet widths.
 
-Endpoint:
-
-```txt
-PATCH /api/backend/reportes/<id>/resolver
-```
-
-Resultado esperado:
-
-- [ ] Técnico asignado puede resolver.
-- [ ] Estado cambia a `Cerrado` o equivalente final.
-- [ ] Solución queda guardada.
-- [ ] Incidente cerrado persiste al recargar.
-
----
-
-## Flujo 10 — Dashboard y Reportes
-
-- [ ] Dashboard carga sin error.
-- [ ] Reportes carga para roles autorizados.
-- [ ] No rompe si no hay datos.
-- [ ] Muestra estado de carga/error/vacío cuando corresponde.
+- [ ] Sidebar is hidden below desktop breakpoint.
+- [ ] Navbar shows hamburger menu.
+- [ ] Drawer opens correctly.
+- [ ] Drawer shows authenticated user.
+- [ ] Drawer shows active role.
+- [ ] Drawer links match role permissions.
+- [ ] Drawer allows logout.
+- [ ] Drawer closes after navigation.
+- [ ] Drawer closes with close button.
+- [ ] Drawer closes with Escape on keyboard.
+- [ ] No horizontal overflow.
 
 ---
 
-## Flujo 11 — Responsive
+## 5. Operator Incident Creation
 
-Validar al menos:
+Required user: `operador`.
 
-- Mobile: 360px.
-- Mobile grande: 430px.
-- Tablet: 768px.
-- Desktop: 1280px.
-- Desktop amplio: 1440px.
+Steps:
 
-Resultado esperado:
+1. Login as operator.
+2. Confirm redirect to `/incidents/new`.
+3. Complete the form.
+4. Submit incident.
 
-- [ ] No hay overflow horizontal.
-- [ ] Sidebar no rompe layout.
-- [ ] Menú hamburguesa reemplaza sidebar en mobile/tablet.
-- [ ] Formularios son usables en mobile.
-- [ ] Cards mantienen jerarquía visual.
-- [ ] Botones principales son fáciles de tocar.
+Expected:
+
+- [ ] `GET /api/backend/tipos-incidente` returns `200`.
+- [ ] `POST /api/backend/reportes` returns `200` or `201`.
+- [ ] Incident persists in backend.
+- [ ] Incident starts as `Abierto`.
+- [ ] Operator cannot access incident list/dashboard/reports.
+- [ ] Form remains usable on mobile.
 
 ---
 
-## Flujo 12 — DevTools Network
+## 6. Supervisor Assignment Flow
 
-Durante el flujo completo, revisar:
+Required user: `supervisor`.
+
+Steps:
+
+1. Login as supervisor.
+2. Confirm redirect to `/incidents`.
+3. Review internal alert for open incidents.
+4. Open an incident detail.
+5. Assign technician.
+
+Expected:
+
+- [ ] `GET /api/backend/reportes` returns `200`.
+- [ ] Internal supervisor alert is visible for open incidents.
+- [ ] Detail loads through `GET /api/backend/reportes/<id>`.
+- [ ] `GET /api/backend/usuarios/tecnicos` returns active technicians.
+- [ ] `PATCH /api/backend/reportes/<id>/asignar` returns `200`.
+- [ ] Technician assignment persists after reload.
+- [ ] Incident moves to `En proceso` or equivalent mapped state.
+- [ ] Supervisor cannot resolve/close the incident.
+
+Negative checks:
+
+- [ ] Operador cannot assign technician.
+- [ ] Técnico cannot assign technician.
+- [ ] Manager cannot assign technician in current MVP UI.
+- [ ] Closed incidents do not show assignment form.
+
+---
+
+## 7. Technician Resolution Flow
+
+Required user: assigned `tecnico`.
+
+Steps:
+
+1. Login as technician.
+2. Confirm redirect to `/incidents`.
+3. Review assignment alert.
+4. Open assigned incident.
+5. Register solution.
+6. Resolve/close incident.
+
+Expected:
+
+- [ ] Technician sees assigned incidents.
+- [ ] Assignment alert shows pending assigned incidents.
+- [ ] `PATCH /api/backend/reportes/<id>/resolver` returns `200`.
+- [ ] Incident status becomes `Cerrado` or equivalent mapped final state.
+- [ ] Solution persists after reload.
+- [ ] Resolution time appears in detail when backend provides timing data.
+- [ ] Technician cannot create incidents.
+- [ ] Technician cannot access reports.
+
+---
+
+## 8. Manager Review Flow
+
+Required user: `manager`.
+
+Steps:
+
+1. Login as manager.
+2. Confirm redirect to `/dashboard`.
+3. Review dashboard.
+4. Review incident list/detail.
+5. Open `/reports`.
+
+Expected:
+
+- [ ] Dashboard loads without error.
+- [ ] Weekly summary is visible.
+- [ ] Created, open, resolved and average resolution metrics render.
+- [ ] Incident list/detail are accessible.
+- [ ] Manager has read-only operational access.
+- [ ] Manager cannot create incidents.
+- [ ] Manager cannot assign technicians.
+- [ ] Manager cannot resolve incidents.
+- [ ] Reports route is accessible.
+
+Root cause note:
+
+- [ ] If backend root-cause catalog is empty, dashboard may show `Sin causa raíz registrada`.
+- [ ] This is acceptable for MVP unless backend provides real root-cause data.
+
+---
+
+## 9. Incident List and Detail
+
+General checks:
+
+- [ ] List loads real backend incidents.
+- [ ] Filters work by status.
+- [ ] Filters work by area.
+- [ ] Filters work by priority.
+- [ ] Empty state appears when filters return no results.
+- [ ] Detail shows title, description, area, type, priority, status, shift and location.
+- [ ] Detail shows assigned technician when available.
+- [ ] Detail does not break if history or files are empty.
+- [ ] Closed incident shows solution when available.
+- [ ] Closed incident shows resolution time when available.
+
+---
+
+## 10. Dashboard / Reports
+
+- [ ] Dashboard loads for supervisor.
+- [ ] Dashboard loads for technician.
+- [ ] Dashboard loads for manager.
+- [ ] Metrics are scoped by role where frontend filtering applies.
+- [ ] Weekly manager summary renders for manager.
+- [ ] Reports route loads for manager.
+- [ ] Loading, error and empty states are handled.
+- [ ] No UI breaks if API returns empty arrays.
+
+---
+
+## 11. DevTools Network
+
+During a full demo flow, expected requests include:
 
 ```txt
 POST  /api/backend/auth/login
@@ -358,46 +371,70 @@ GET   /api/backend/usuarios/tecnicos
 PATCH /api/backend/reportes/<id>/asignar
 PATCH /api/backend/reportes/<id>/resolver
 GET   /api/backend/tipos-incidente
+GET   /api/backend/causas-raiz
 ```
 
-Confirmar:
+Validate:
 
-- [ ] No hay errores CORS.
-- [ ] No hay errores 500.
-- [ ] Los 401/403 aparecen solo cuando corresponden.
-- [ ] Las requests autenticadas incluyen cookies.
-- [ ] No se envían tokens en `Authorization`.
-- [ ] El browser no llama directo a Render.
-
----
-
-## Producción / Smoke Test
-
-Después de deployar producción, validar:
-
-- [ ] Login funciona desktop.
-- [ ] Login funciona mobile.
-- [ ] Cookies se setean correctamente.
-- [ ] Operador puede crear incidente.
-- [ ] Supervisor puede cargar técnicos.
-- [ ] Supervisor puede asignar técnico.
-- [ ] Técnico puede resolver.
-- [ ] Datos persisten al recargar.
-- [ ] Mobile/tablet tienen navegación disponible.
-- [ ] No aparecen textos visibles de desarrollo o sprint.
-- [ ] No hay errores críticos en Network.
+- [ ] No CORS errors.
+- [ ] No unexpected `500` errors.
+- [ ] `401/403` appear only when expected.
+- [ ] Authenticated requests include cookies.
+- [ ] Browser does not call Render directly.
+- [ ] No tokens are sent through Authorization header.
 
 ---
 
-## Criterio de aprobación
+## 12. Responsive QA
 
-Este checklist se considera aprobado cuando:
+Test widths:
 
-- [ ] El flujo operador → supervisor/manager → técnico funciona completo.
-- [ ] Las rutas privadas están protegidas.
-- [ ] La navegación respeta roles.
-- [ ] Mobile/tablet tienen hamburguesa funcional.
-- [ ] Login funciona en desktop y mobile production.
-- [ ] No hay bloqueos CORS.
-- [ ] No hay dependencia de tokens en `localStorage`.
-- [ ] El MVP puede explicarse y demostrarse de punta a punta.
+- [ ] 360px.
+- [ ] 430px.
+- [ ] 768px.
+- [ ] 1280px.
+- [ ] 1440px.
+
+Expected:
+
+- [ ] No horizontal overflow.
+- [ ] Forms are usable on mobile.
+- [ ] Buttons are easy to tap.
+- [ ] Cards keep readable hierarchy.
+- [ ] Desktop sidebar appears only at desktop breakpoint.
+- [ ] Mobile/tablet drawer replaces sidebar.
+
+---
+
+## Production Smoke Test
+
+After deploy to production:
+
+- [ ] Production URL loads.
+- [ ] Desktop login works.
+- [ ] Mobile login works.
+- [ ] Cookies are set correctly.
+- [ ] Operator can create incident.
+- [ ] Supervisor can assign technician.
+- [ ] Technician can resolve assigned incident.
+- [ ] Manager can review weekly metrics.
+- [ ] Data persists after reload.
+- [ ] No development/sprint-only text is visible.
+- [ ] No critical Network errors.
+
+---
+
+## Approval Criteria
+
+The frontend QA is approved when:
+
+- [ ] Operator → Supervisor → Technician → Manager flow works end to end.
+- [ ] Role redirects are correct.
+- [ ] Role navigation is correct on desktop and mobile.
+- [ ] Private routes are protected.
+- [ ] Operational actions respect current MVP permissions.
+- [ ] Alerts work for supervisor and technician.
+- [ ] Resolution time works when backend provides data.
+- [ ] Manager dashboard provides useful weekly metrics.
+- [ ] No token-based frontend auth remains.
+- [ ] The MVP can be demonstrated end to end in production.

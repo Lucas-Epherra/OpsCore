@@ -1,34 +1,72 @@
-# OpsCore MVP Status
+# OpsCore — MVP Status
 
 ## Current Status
 
-OpsCore currently has its main operational workflow connected to the real backend API.
+OpsCore is production-deployed as a functional MVP for operational incident management.
 
-The core MVP cycle is functional:
+The core workflow is implemented with the real backend API:
 
 ```txt
-Operator creates an incident
-Supervisor assigns a technician
-Technician resolves the incident
-Supervisor / Manager reviews operational traceability
+Operator creates incident
+→ Supervisor receives internal alert and assigns technician
+→ Technician receives assignment alert and resolves incident
+→ Manager reviews dashboard metrics and traceability
 ```
 
-The frontend is deployed on Vercel. The backend is deployed on Render. Production browser requests are routed through a Next.js proxy at `/api/backend/*` to avoid mobile cross-site cookie issues.
+Frontend is deployed on Vercel. Backend is deployed on Render. Production browser requests are routed through the Next.js proxy at `/api/backend/*` to avoid mobile cross-site cookie issues.
 
 ---
 
-## Production Validation Status
+## MVP Scope
+
+The MVP currently includes:
+
+- Real login with backend-managed HttpOnly cookies.
+- Role-based redirects after login.
+- Role-based desktop and mobile navigation.
+- Private route protection.
+- Incident creation.
+- Incident list and detail.
+- Technician assignment.
+- Incident resolution with solution note.
+- Internal alerts for supervisor and technician.
+- Resolution time display when backend provides timing data.
+- Weekly manager summary.
+- Basic operational metrics.
+- Responsive desktop/mobile layout.
+
+Out of scope for the MVP:
+
+- Public registration.
+- Password reset.
+- Real push/email notifications.
+- Realtime WebSocket notifications.
+- Full backend-enforced role/area visibility.
+- Complete root-cause workflow.
+- Advanced analytics and date-range reports.
+
+---
+
+## Production Validation
 
 Validated in production:
 
 - Login works on desktop.
 - Login works on mobile.
-- Responsive layout works on mobile/tablet.
+- Requests use `/api/backend/*`.
+- Browser does not call Render directly.
+- HttpOnly cookie flow works through the proxy.
+- Password visibility toggle works.
+- Responsive navbar and hamburger drawer work.
 - Sidebar is hidden below desktop breakpoint.
-- Mobile/tablet navigation is available through hamburger drawer.
-- Password visibility toggle works in login form.
-- Navbar branding and favicon are updated.
-- Frontend API requests go through `/api/backend/*`.
+- Role redirects work.
+- Navigation is filtered by role.
+- Operator can create incidents.
+- Supervisor can assign technician.
+- Technician can resolve assigned incidents.
+- Manager can review dashboard metrics.
+- Internal alerts work for supervisor and technician.
+- Resolution time appears when backend provides timing data.
 
 ---
 
@@ -46,7 +84,7 @@ Server-side backend target:
 https://s04-26-equipo-19-web-app-development.onrender.com/api
 ```
 
-Required Vercel variables:
+Required environment variables:
 
 ```env
 NEXT_PUBLIC_API_URL=/api/backend
@@ -63,15 +101,37 @@ Browser
 → Render Django REST API
 ```
 
-The browser should not call Render directly.
+---
+
+## Role Behavior
+
+| Role | Current MVP behavior |
+| --- | --- |
+| operador | Creates incident reports only |
+| supervisor | Views incidents, receives open-incident alerts, assigns technicians |
+| tecnico | Views assigned incidents, receives assignment alerts, resolves assigned incidents |
+| manager | Reviews dashboard, incident traceability and reports in read-only mode |
+| admin | Optional broad access if available |
 
 ---
 
-## Functional MVP Flow
+## Route Access
+
+| Route | operador | supervisor | tecnico | manager | admin |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| `/dashboard` | ❌ | ✅ | ✅ | ✅ | ✅ |
+| `/incidents` | ❌ | ✅ | ✅ assigned only | ✅ | ✅ |
+| `/incidents/new` | ✅ | ❌ | ❌ | ❌ | ✅ |
+| `/incidents/[id]` | ❌ | ✅ | ✅ assigned only | ✅ read-only | ✅ |
+| `/reports` | ❌ | ❌ | ❌ | ✅ | ✅ |
+
+---
+
+## Functional Flow
 
 ### 1. Operator Incident Creation
 
-Operators can create operational incident reports from the frontend.
+Operators can create operational incident reports.
 
 Browser-facing endpoint:
 
@@ -79,33 +139,26 @@ Browser-facing endpoint:
 POST /api/backend/reportes
 ```
 
-Backend endpoint:
+After creation:
 
-```txt
-POST /api/reportes/
-```
-
-After creation, the incident is persisted in the backend database and becomes visible according to the authenticated user's role and permissions.
+- Incident is persisted in backend.
+- Initial state is expected to be `Abierto`.
+- Supervisor can review it from the incident flow.
+- Operator remains limited to the reporting flow.
 
 ---
 
-### 2. Supervisor Technician Assignment
+### 2. Supervisor Assignment
 
-Supervisors can view incidents and assign an active technician to a selected incident.
+Supervisors can view open incidents and assign an active technician.
 
-The technician selector uses:
+Technician selector:
 
 ```txt
 GET /api/backend/usuarios/tecnicos
 ```
 
-The proxy forwards to:
-
-```txt
-GET /api/usuarios/tecnicos/
-```
-
-The assignment action uses:
+Assignment:
 
 ```txt
 PATCH /api/backend/reportes/:id/asignar
@@ -119,18 +172,17 @@ Expected request body:
 }
 ```
 
-After a successful assignment:
+After assignment:
 
-- The incident receives the selected technician as responsible.
-- The incident moves to the in-progress state.
-- The assignment is persisted in the backend.
-- The incident detail reflects the updated responsible technician and status after reload.
+- Assigned technician is persisted.
+- Incident moves to an in-progress state.
+- Technician receives an internal assignment alert.
 
 ---
 
-### 3. Technician Incident Resolution
+### 3. Technician Resolution
 
-Technicians can access assigned incidents and register the applied solution.
+Assigned technicians can register the applied solution and close incidents.
 
 Resolution endpoint:
 
@@ -148,82 +200,146 @@ Expected request body:
 
 After resolution:
 
-- The incident status is updated as resolved/closed.
-- The resolution note is persisted.
-- The resolution date is stored when provided by the backend.
-- The incident detail reflects the final state after reload.
+- Incident status becomes closed/resolved.
+- Solution note persists.
+- Resolution date/time is used when provided by backend.
+- Manager metrics can include the resolved incident.
 
 ---
 
-### 4. Traceability
+### 4. Manager Review
 
-The MVP supports basic operational traceability across the incident lifecycle.
+Managers can review operational information without editing incidents.
 
-The incident detail can display:
+Manager dashboard includes:
+
+- Created incidents.
+- Open incidents.
+- Resolved incidents.
+- Average resolution time when timing data exists.
+- Weekly summary.
+- Grouping by area, incident type and root cause when available.
+
+---
+
+## Traceability
+
+Incident detail can display:
 
 - Current status.
 - Reporter.
 - Assigned technician.
+- Creation date.
 - Assignment date.
 - Resolution date.
+- Resolution time.
 - Resolution note.
 - History entries.
 - Related backend metadata.
 
 ---
 
-## Role-Based Behavior
+## Alerts
 
-| Role | Expected behavior |
-|---|---|
-| Operator | Can create incident reports |
-| Supervisor | Can view incidents and assign technicians |
-| Technician | Can resolve assigned incidents |
-| Manager | Can review operational data and assign technicians |
-| Admin | Extended or full access according to backend permissions |
+Current alerts are MVP internal UI alerts.
+
+| Role | Alert condition |
+| --- | --- |
+| supervisor | Open incidents requiring review/assignment |
+| tecnico | Assigned incidents pending resolution |
+
+These are not push notifications, emails or realtime events.
 
 ---
 
-## Responsive Behavior
+## Root Cause Status
 
-Desktop:
+Root-cause analysis is prepared in the frontend but depends on backend data.
 
-- Sidebar is visible.
-- Navbar shows brand and desktop actions.
+Current status:
 
-Mobile/tablet:
+- `GET /api/causas-raiz/` exists.
+- The catalog may be empty.
+- Reports may return `causa_raiz: null`.
+- UI correctly shows `Sin causa raíz registrada` when no data exists.
 
-- Sidebar is hidden.
-- Navbar shows hamburger menu.
-- Drawer shows authenticated user, role-based links and logout.
-- No horizontal overflow should appear.
+Post-MVP requirement:
+
+- Load root-cause catalog.
+- Allow selecting root cause during resolution.
+- Persist `causa_raiz`.
+- Return `causa_raiz_nombre`.
+- Use real root-cause data in manager analytics.
+
+---
+
+## Known Limitations
+
+### Backend authorization
+
+Frontend applies role-based UI guards and filtering, but backend should also enforce:
+
+- Technician only accesses assigned incidents.
+- Manager remains read-only for operational actions.
+- Operator cannot list global incidents.
+- Supervisor cannot resolve as technician.
+
+### Notifications
+
+Current alerts are derived from incident state in the UI.
+
+Future version may include:
+
+- Persistent backend notifications.
+- Read/unread state.
+- Notification bell.
+- Polling or realtime updates.
+- Optional email alerts.
+
+### Reporting
+
+Current dashboard is sufficient for MVP. Future reporting could add:
+
+- Date range filters.
+- Technician workload.
+- Resolution time by area/type.
+- Root-cause trends.
+- Exportable reports.
 
 ---
 
 ## QA Scope
 
-QA should validate:
+Before final demo, validate:
 
-- Login desktop.
-- Login mobile.
-- Password show/hide toggle.
-- Mobile/tablet hamburger navigation.
+- Desktop login.
+- Mobile login.
+- Role redirects.
+- Role-based navigation.
 - Operator incident creation.
-- Supervisor technician assignment.
-- Technician incident resolution.
-- Persistence after page reload.
-- Dashboard and reports.
+- Supervisor assignment.
+- Technician resolution.
+- Manager dashboard.
+- Internal alerts.
+- Resolution time.
+- Persistence after reload.
 - Browser requests through `/api/backend/*`.
-- No direct browser requests to Render.
+- No CORS errors.
+- No tokens in localStorage.
 
 ---
 
-## Current MVP Conclusion
+## MVP Conclusion
 
-The project is ready for production-level QA validation as an MVP, assuming the latest frontend and backend commits are deployed successfully.
+OpsCore is functionally ready as an MVP.
 
-The product should be considered functionally ready when the following cycle is verified in production:
+It supports the core operational cycle:
 
 ```txt
-Create incident → Assign technician → Resolve incident → Review traceability
+Create incident
+→ Assign technician
+→ Resolve incident
+→ Review traceability and metrics
 ```
+
+The product is demo-ready for No Country as an MVP. For a real industrial deployment, the next priorities are backend permission hardening, persistent notifications, complete root-cause workflow and richer reporting.

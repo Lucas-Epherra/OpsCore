@@ -24,15 +24,21 @@ https://s04-26-equipo-19-web-app-developmen.vercel.app/
 
 ## Internal Documentation
 
-The following documents are available in the repository under the `Docs/` folder:
+Repository documentation is available under:
 
 ```txt
-Docs/frontend-qa-checklist.md
-Docs/frontend-status.md
-Docs/demo-script.md
+Docs/
+```
+
+Recommended documents:
+
+```txt
 Docs/api-contract.md
 Docs/auth-contract.md
+Docs/demo-script.md
 Docs/frontend-local-setup.md
+Docs/frontend-qa-checklist.md
+Docs/frontend-status.md
 Docs/MVP-STATUS.md
 Docs/resources.md
 ```
@@ -43,21 +49,17 @@ Docs/resources.md
 
 ### Frontend / Vercel
 
-Production and Preview environments in Vercel must include:
+Production and Preview environments must include:
 
 ```env
 NEXT_PUBLIC_API_URL=/api/backend
 BACKEND_API_URL=https://s04-26-equipo-19-web-app-development.onrender.com/api
 ```
 
-### Important
+Important:
 
-`NEXT_PUBLIC_API_URL` must not point directly to Render in production.
-
-Wrong:
-
-```env
-NEXT_PUBLIC_API_URL=https://s04-26-equipo-19-web-app-development.onrender.com/api
+```txt
+NEXT_PUBLIC_API_URL must point to the internal Next.js proxy.
 ```
 
 Correct:
@@ -66,7 +68,11 @@ Correct:
 NEXT_PUBLIC_API_URL=/api/backend
 ```
 
-The browser must communicate with the same-origin Next.js proxy.
+Wrong:
+
+```env
+NEXT_PUBLIC_API_URL=https://s04-26-equipo-19-web-app-development.onrender.com/api
+```
 
 ---
 
@@ -86,7 +92,7 @@ Proxy route:
 frontend/src/app/api/backend/[...path]/route.js
 ```
 
-Expected Network examples:
+Expected browser-facing requests:
 
 ```txt
 POST /api/backend/auth/login
@@ -95,22 +101,23 @@ GET  /api/backend/reportes
 GET  /api/backend/usuarios/tecnicos
 ```
 
-The browser should not call Render directly.
+The browser should not call Render directly in production.
 
 ---
 
 ## Test Accounts
 
-Add confirmed test accounts here.
+Use team-provided credentials only.
 
 Do not publish real passwords in public documentation.
 
 | Role | Email | Password | Notes |
 | --- | --- | --- | --- |
-| operator | carlos@gmail.com | `1234@asdf` | Can create incidents |
-| supervisor | esteban@gmail.com | `samballon94@` | Can assign technicians and view reports |
-| technician | tecnico@gmail.com | `agarrelapala1@` | Resolves assigned incidents |
-| manager | lapolentavanza@gmail.com | `chorizo1@` | Can assign technicians and view reports |
+| operator | Ask team/backend | `***` | Can create incidents |
+| supervisor | Ask team/backend | `***` | Can assign technicians |
+| technician | Ask team/backend | `***` | Resolves assigned incidents |
+| manager | Ask team/backend | `***` | Reviews dashboard and reports |
+| admin | Optional / ask team | `***` | Broad access if available |
 
 ---
 
@@ -120,8 +127,8 @@ Do not publish real passwords in public documentation.
 
 ```txt
 POST /api/backend/auth/login
-POST /api/backend/auth/logout
 GET  /api/backend/auth/me
+POST /api/backend/auth/logout
 ```
 
 ### Incidents / Reports
@@ -132,7 +139,6 @@ POST   /api/backend/reportes
 GET    /api/backend/reportes/<id>
 PATCH  /api/backend/reportes/<id>/asignar
 PATCH  /api/backend/reportes/<id>/resolver
-GET    /api/backend/reportes/dashboard
 ```
 
 ### Catalogs
@@ -144,16 +150,39 @@ GET /api/backend/causas-raiz
 GET /api/backend/usuarios/tecnicos
 ```
 
+Use `/api/backend/usuarios/tecnicos` for the assignment selector. Do not use the generic users endpoint for technician selection.
+
 ---
 
 ## Useful Frontend Commands
 
-Run from the `frontend/` folder.
+Run from:
+
+```txt
+frontend/
+```
+
+Install dependencies:
 
 ```bash
 npm install
+```
+
+Start development server:
+
+```bash
 npm run dev
+```
+
+Validate production build:
+
+```bash
 npm run build
+```
+
+Run lint if available:
+
+```bash
 npm run lint
 ```
 
@@ -161,11 +190,16 @@ npm run lint
 
 ## Useful Git Flow
 
-### Start a new branch
+### Start from develop
 
 ```bash
 git checkout develop
 git pull origin develop
+```
+
+### Create a branch
+
+```bash
 git checkout -b feature/example-branch
 ```
 
@@ -175,7 +209,7 @@ git checkout -b feature/example-branch
 git push origin feature/example-branch
 ```
 
-### Merge develop to main
+### Update main from develop
 
 ```bash
 git checkout main
@@ -184,35 +218,56 @@ git merge develop
 git push origin main
 ```
 
+If conflicts appear, stop before pushing to `main`.
+
 ---
 
 ## QA Quick Flow
 
-Use this flow for a fast validation before demo:
+Use this flow for fast validation before demo or after production deploy.
+
+### Operator
 
 ```txt
 Login as operator
+→ Redirects to /incidents/new
 → Create incident
-→ Confirm incident appears in list
-→ Open incident detail
+→ Confirm incident is persisted
 → Logout
+```
 
+### Supervisor
+
+```txt
 Login as supervisor
+→ Redirects to /incidents
+→ Review internal alert
+→ Open incident detail
 → Assign technician
-→ Confirm status changes to in progress
-→ Reload and confirm assignment persists
+→ Confirm assignment persists
 → Logout
+```
 
+### Technician
+
+```txt
 Login as technician
+→ Redirects to /incidents
+→ Review assignment alert
+→ Open assigned incident
 → Resolve incident
-→ Confirm incident is closed/resolved
-→ Reload and confirm resolution persists
+→ Confirm closed state persists
 → Logout
+```
 
-Login as manager or supervisor
-→ Open dashboard
+### Manager
+
+```txt
+Login as manager
+→ Redirects to /dashboard
+→ Review weekly summary
+→ Review incident traceability
 → Open reports
-→ Review traceability
 → Logout
 ```
 
@@ -236,13 +291,21 @@ PATCH /api/backend/reportes/<id>/asignar       → 200 if role is allowed
 PATCH /api/backend/reportes/<id>/resolver      → 200 if role is allowed
 ```
 
-### Application → Storage
+Validate:
+
+- No CORS errors.
+- No unexpected `500` errors.
+- Browser requests use `/api/backend/*`.
+- Browser does not call Render directly.
+
+### Application / Storage
 
 Confirm:
 
-- No `access` token in `localStorage`.
-- No `refresh` token in `localStorage`.
-- Session data cached in frontend storage is non-sensitive only.
+- No `access` token in localStorage.
+- No `refresh` token in localStorage.
+- No JWTs in localStorage.
+- Any cached user data is non-sensitive only.
 - Cookies exist after login.
 - Cookies are HttpOnly.
 
@@ -258,8 +321,8 @@ Validate:
 - Mobile/tablet hamburger navigation.
 - Desktop sidebar navigation.
 - No horizontal overflow.
-- Navbar brand visible and not breaking layout.
-- Favicon visible in browser tab.
+- Navbar brand remains readable.
+- Favicon appears in browser tab.
 
 ---
 
@@ -268,13 +331,25 @@ Validate:
 - [ ] Confirm Vercel Production URL.
 - [ ] Confirm Render backend is awake.
 - [ ] Confirm production environment variables.
-- [ ] Confirm test credentials.
+- [ ] Confirm test credentials privately.
 - [ ] Confirm at least one active technician exists.
 - [ ] Confirm operator can create an incident.
 - [ ] Confirm supervisor can assign technician.
 - [ ] Confirm technician can resolve incident.
-- [ ] Confirm dashboard loads.
-- [ ] Confirm reports load.
-- [ ] Confirm there are no visible CORS errors.
+- [ ] Confirm manager dashboard loads.
+- [ ] Confirm reports route loads for manager.
+- [ ] Confirm internal alerts show for supervisor/technician when applicable.
+- [ ] Confirm resolution time appears when backend provides timing data.
 - [ ] Confirm browser requests use `/api/backend/*`.
+- [ ] Confirm no visible CORS errors.
 - [ ] Confirm no passwords are shown during demo.
+
+---
+
+## Security Notes
+
+- Do not commit real passwords.
+- Do not publish test credentials in public repositories.
+- Keep production environment variables in Vercel, not in source code.
+- Keep backend secrets out of frontend code.
+- Treat role-based frontend guards as UX protection; backend must enforce real authorization.

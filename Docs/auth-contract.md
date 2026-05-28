@@ -1,29 +1,30 @@
-# OpsCore Auth API Contract
+# OpsCore Auth Contract
 
 ## Purpose
 
-This document defines the current authentication contract between the OpsCore frontend and backend.
+This document defines the authentication and role-access contract for the OpsCore MVP.
 
-The MVP uses real authentication through the Django REST Framework backend deployed on Render. In production, browser requests go through a Next.js same-origin proxy to avoid mobile cross-site cookie issues.
+OpsCore uses real authentication through the Django REST Framework backend deployed on Render. In production, browser requests go through the Next.js same-origin proxy to keep the cookie-based session stable on desktop and mobile browsers.
 
 ---
 
 ## Current MVP Scope
 
-The authentication layer currently supports:
+Authentication currently supports:
 
-1. Logging in a registered user.
-2. Setting backend-managed HttpOnly cookies.
-3. Getting the currently authenticated user.
-4. Logging out a user.
-5. Identifying the user's role.
-6. Protecting private frontend routes.
-7. Rendering role-based navigation and page access.
-8. Mobile/desktop login through the production Vercel URL.
+- Login for registered users.
+- Backend-managed HttpOnly cookies.
+- Current-user session validation.
+- Logout.
+- Role identification.
+- Private route protection.
+- Role-based redirects.
+- Role-based navigation on desktop and mobile.
+- Role-based UI guards for operational actions.
 
-Out of scope for the current MVP:
+Out of scope for the MVP:
 
-- Public user registration.
+- Public registration.
 - Password reset.
 - Email verification.
 - Two-factor authentication.
@@ -34,111 +35,85 @@ Out of scope for the current MVP:
 
 ## API Access Strategy
 
-### Browser-facing base URL
+Browser-facing API base:
 
 ```env
 NEXT_PUBLIC_API_URL=/api/backend
 ```
 
-Browser requests must go to the same-origin Next.js proxy:
-
-```txt
-/api/backend/*
-```
-
-### Server-side backend target
+Server-side backend target:
 
 ```env
 BACKEND_API_URL=https://s04-26-equipo-19-web-app-development.onrender.com/api
 ```
 
-The proxy forwards requests from Vercel to Render server-side.
-
----
-
-## Auth Strategy
-
-OpsCore uses **HttpOnly cookie authentication**.
-
-The backend:
-
-- Validates credentials.
-- Sets authentication cookies.
-- Invalidates the session on logout.
-- Protects private API endpoints with backend permissions.
-- Returns the current user through `/api/auth/me/`.
-
-The frontend:
-
-- Calls the same-origin proxy at `/api/backend/*`.
-- Uses `credentials: "include"` in authenticated requests.
-- Does not store access tokens in `localStorage`.
-- Does not store refresh tokens in `localStorage`.
-- Does not send `Authorization: Bearer`.
-- Calls `/api/backend/auth/me` to validate session state.
-- Stores only non-sensitive user data for UI rendering when needed.
-
----
-
-## Why the Proxy Exists
-
-Direct browser requests from Vercel to Render caused mobile authentication issues because cookies were cross-site.
-
-The proxy fixes the production flow:
+Production request flow:
 
 ```txt
 Browser
 → Vercel frontend domain
 → /api/backend/*
-→ Next.js route handler
+→ Next.js Route Handler
 → Render Django API
 ```
 
-This is required for reliable login in:
+The browser must not call Render directly in production.
 
-- Mobile browsers.
-- Safari iOS.
-- Chrome iOS.
-- Embedded browsers such as WhatsApp WebView.
+---
+
+## Authentication Strategy
+
+OpsCore uses backend-managed **HttpOnly cookie authentication**.
+
+Frontend responsibilities:
+
+- Send auth requests to `/api/backend/*`.
+- Use `credentials: "include"`.
+- Validate the session with `GET /api/backend/auth/me`.
+- Cache only non-sensitive user data for UI rendering.
+- Never store access or refresh tokens in `localStorage`.
+- Never send `Authorization: Bearer` from the browser.
+
+Backend responsibilities:
+
+- Validate credentials.
+- Set HttpOnly cookies.
+- Invalidate cookies/session on logout.
+- Protect private endpoints.
+- Return the authenticated user through `/api/auth/me/`.
 
 ---
 
 ## Cookie Requirements
 
-The browser should receive session cookies from the same Vercel origin through the proxy response.
-
-Backend still needs to support authenticated cookie sessions.
-
-Production cookie expectations:
+Expected production cookie behavior:
 
 ```txt
 HttpOnly
 Secure
-SameSite compatible with the proxy flow
+Same-origin compatible through the Next.js proxy
 ```
 
-The proxy strips backend `Domain` attributes from `Set-Cookie` so cookies are stored under the current frontend domain.
+The proxy strips backend `Domain` attributes from `Set-Cookie` so cookies are stored under the frontend domain.
 
 ---
 
-## User Model
+## Auth User Shape
 
-Frontend expects the authenticated user to include at least:
+The frontend expects the authenticated user to normalize to:
 
 ```ts
 type AuthUser = {
   id: string | number;
   name: string;
   email: string;
-  role: UserRole;
+  role: "operador" | "supervisor" | "tecnico" | "manager" | "admin";
   area?: string | number | null;
   raw?: unknown;
 };
 ```
 
-Backend may return Spanish field names. The frontend normalizes the response in `frontend/src/lib/authApi.js`.
-
-Expected backend fields may include:
+The backend may return Spanish field names such as:
 
 ```txt
 id
@@ -149,11 +124,17 @@ area
 area_nombre
 ```
 
+Normalization lives in:
+
+```txt
+frontend/src/lib/authApi.js
+```
+
 ---
 
-## User Roles
+## Roles
 
-Current expected roles:
+Current expected role values:
 
 ```txt
 operador
@@ -175,9 +156,65 @@ Admin
 
 ---
 
-# Endpoints
+## Role-Based Redirects
 
-## 1. Login
+After login or when visiting `/` with an active session:
+
+| Role | Redirect |
+| --- | --- |
+| operador | `/incidents/new` |
+| supervisor | `/incidents` |
+| tecnico | `/incidents` |
+| manager | `/dashboard` |
+| admin | `/dashboard` |
+
+Redirect logic lives in:
+
+```txt
+frontend/src/lib/rolePermissions.js
+frontend/src/components/auth/LoginForm.jsx
+frontend/src/components/auth/AuthHomeRedirect.jsx
+```
+
+---
+
+## Route Access
+
+| Route | operador | supervisor | tecnico | manager | admin |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| `/dashboard` | ❌ | ✅ | ✅ | ✅ | ✅ |
+| `/incidents` | ❌ | ✅ | ✅ | ✅ | ✅ |
+| `/incidents/new` | ✅ | ❌ | ❌ | ❌ | ✅ |
+| `/incidents/[id]` | ❌ | ✅ | ✅ | ✅ | ✅ |
+| `/reports` | ❌ | ❌ | ❌ | ✅ | ✅ |
+
+Route guards are frontend protection. Backend authorization remains the source of truth.
+
+---
+
+## Feature Access
+
+| Feature | operador | supervisor | tecnico | manager | admin |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| Create incident | ✅ | ❌ | ❌ | ❌ | ✅ |
+| View incident list | ❌ | ✅ | ✅ assigned only | ✅ | ✅ |
+| View incident detail | ❌ | ✅ | ✅ assigned only | ✅ read-only | ✅ |
+| Assign technician | ❌ | ✅ | ❌ | ❌ | ✅ |
+| Resolve incident | ❌ | ❌ | ✅ assigned only | ❌ | ✅ |
+| View dashboard | ❌ | ✅ | ✅ | ✅ | ✅ |
+| View reports | ❌ | ❌ | ❌ | ✅ | ✅ |
+
+Notes:
+
+- Technician visibility is filtered in frontend by assigned incident.
+- Real authorization must also be enforced by backend.
+- Manager is treated as read-only for operational incidents in the current MVP.
+
+---
+
+## Endpoints
+
+### Login
 
 Browser-facing endpoint:
 
@@ -191,39 +228,25 @@ Backend target:
 POST /api/auth/login/
 ```
 
-### Request body
+Request body:
 
 ```json
 {
-  "email": "operador@opscore.com",
+  "email": "user@example.com",
   "password": "password"
 }
 ```
 
-### Expected success behavior
+Expected behavior:
 
-Status:
-
-```http
-200 OK
-```
-
-Backend should:
-
-- Validate credentials.
-- Set HttpOnly session/auth cookies.
-- Return user data or allow immediate validation through `/api/auth/me/`.
-
-Frontend should:
-
-1. Submit login request with `credentials: "include"`.
-2. Call `/api/backend/auth/me`.
-3. Store only non-sensitive user data for UI.
-4. Redirect to `/dashboard`.
+- Backend validates credentials.
+- Backend sets HttpOnly cookies.
+- Frontend validates the session with `/api/backend/auth/me`.
+- Frontend redirects according to role.
 
 ---
 
-## 2. Current authenticated user
+### Current Authenticated User
 
 Browser-facing endpoint:
 
@@ -237,18 +260,29 @@ Backend target:
 GET /api/auth/me/
 ```
 
-This endpoint validates whether there is an active session.
+Used for:
 
-Required for:
+- Session persistence after refresh.
+- Private route protection.
+- Role-based redirects.
+- Role-based navigation.
+- Auth badge rendering.
 
-- Keeping the user logged in after page refresh.
-- Protecting private routes.
-- Showing role-based UI.
-- Redirecting unauthenticated users to `/`.
+Expected unauthenticated response:
+
+```txt
+401 Unauthorized
+```
+
+or
+
+```txt
+403 Forbidden
+```
 
 ---
 
-## 3. Logout
+### Logout
 
 Browser-facing endpoint:
 
@@ -264,83 +298,38 @@ POST /api/auth/logout/
 
 Expected behavior:
 
-- Backend invalidates the session/cookies.
+- Backend invalidates session/cookies.
 - Frontend clears non-sensitive cached user data.
 - User is redirected to `/`.
 
 ---
 
-# Protected Routes
-
-Frontend protected routes:
-
-```txt
-/dashboard
-/incidents
-/incidents/new
-/incidents/[id]
-/reports
-```
-
-Expected behavior:
-
-- Without valid session: redirect to `/`.
-- With valid session: allow access.
-- With valid session but disallowed role: show access-not-available UI or rely on backend `403`.
-
-Backend authorization remains the source of truth.
-
----
-
-# Role-Based UI Access
-
-| Feature | operador | supervisor | tecnico | manager | admin |
-|---|---:|---:|---:|---:|---:|
-| View dashboard | ✅ | ✅ | ✅ | ✅ | ✅ |
-| View incidents | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Create incident | ✅ | ❌ | ❌ | ❌ | ✅ |
-| Assign technician | ❌ | ✅ | ❌ | ✅ | ✅ |
-| Resolve incident | ❌ | ❌ | ✅ | Depends backend | Depends backend |
-| View reports | ❌ | ✅ | ❌ | ✅ | ✅ |
-
----
-
-# Frontend Integration Notes
-
-Relevant frontend files:
+## Frontend Integration Files
 
 ```txt
 frontend/src/app/api/backend/[...path]/route.js
 frontend/src/lib/authApi.js
 frontend/src/lib/authStorage.js
+frontend/src/lib/rolePermissions.js
 frontend/src/hooks/useAuthSession.js
 frontend/src/components/auth/LoginForm.jsx
-frontend/src/components/auth/AuthRouteGuard.jsx
 frontend/src/components/auth/AuthHomeRedirect.jsx
+frontend/src/components/auth/AuthRouteGuard.jsx
 frontend/src/components/auth/RoleAccessGuard.jsx
 frontend/src/components/auth/LogoutButton.jsx
 frontend/src/components/auth/AuthSessionBadge.jsx
+frontend/src/components/layout/Sidebar.jsx
+frontend/src/components/layout/Navbar.jsx
+frontend/src/components/layout/MobileNavigation.jsx
 ```
-
-Current behavior:
-
-- Login form sends credentials to the internal Next proxy.
-- The proxy forwards the request to Django on Render.
-- Session is validated with `/api/backend/auth/me`.
-- Logout calls `/api/backend/auth/logout`.
-- Routes are guarded.
-- Sidebar is shown on desktop.
-- Mobile/tablet navigation is handled by a hamburger drawer.
-- Non-sensitive user data may be cached for UI only.
-- Tokens are not stored in frontend storage.
 
 ---
 
-# QA Checks
-
-Validate in DevTools:
+## QA Checks
 
 ### Network
+
+Validate:
 
 ```txt
 POST /api/backend/auth/login     200
@@ -350,26 +339,53 @@ POST /api/backend/auth/logout    200 or expected backend success
 
 The browser should not call Render directly.
 
-### Application → Local Storage
+### Local Storage
+
+Validate:
 
 - No `access`.
 - No `refresh`.
 - No JWTs.
-- `opscore-auth-session`, if present, contains only non-sensitive user UI data.
+- Any cached auth session contains only non-sensitive user UI data.
 
-### Application → Cookies
+### Cookies
+
+Validate:
 
 - Session cookies exist after login.
 - Cookies are HttpOnly.
 - Cookies are cleared or invalidated after logout.
 
+### Redirects
+
+Validate:
+
+```txt
+operador   → /incidents/new
+supervisor → /incidents
+tecnico    → /incidents
+manager    → /dashboard
+```
+
+### Navigation
+
+Validate desktop and mobile:
+
+```txt
+Operador: Reportar incidente only
+Supervisor: Dashboard + Incidents
+Técnico: Dashboard + Incidents
+Manager: Dashboard + Incidents + Reports
+```
+
 ---
 
-# Open Items
+## Open Items
 
-The following items may still need final backend/product confirmation:
+The following items remain backend/product-level confirmations:
 
-1. Final production test users for all roles.
-2. Whether manager/admin can resolve incidents or only supervise.
-3. Final incident visibility by role and area.
-4. Whether technicians can only resolve assigned incidents.
+1. Enforce technician incident visibility in backend, not only frontend.
+2. Enforce manager read-only behavior in backend.
+3. Confirm whether admin will exist in production.
+4. Define final area-based visibility rules, if needed.
+5. Decide whether auth should support password reset after MVP.

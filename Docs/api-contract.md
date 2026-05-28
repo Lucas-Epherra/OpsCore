@@ -2,9 +2,9 @@
 
 ## Purpose
 
-This document defines the current API contract used by the OpsCore MVP.
+This document defines the API contract currently used by the OpsCore MVP.
 
-The frontend is integrated with the real Django REST Framework backend deployed on Render. In production, browser requests are routed through a Next.js same-origin proxy before reaching the backend.
+The frontend is integrated with the Django REST Framework backend deployed on Render. In production, browser requests must go through the Next.js same-origin proxy before reaching the backend.
 
 ---
 
@@ -12,27 +12,34 @@ The frontend is integrated with the real Django REST Framework backend deployed 
 
 The implemented MVP supports:
 
-1. Real authentication with HttpOnly cookies.
-2. Private route protection.
-3. Role-based navigation and UI guards.
-4. Listing incidents.
-5. Getting incident detail by ID.
-6. Creating incident reports.
-7. Listing active technicians.
-8. Assigning technicians to incidents.
-9. Resolving incidents with a solution note.
-10. Reading catalog data for incident creation.
-11. Reviewing dashboard and reports data.
-12. Mobile/tablet navigation through a responsive hamburger drawer.
+- Real authentication with backend-managed HttpOnly cookies.
+- Private route protection.
+- Role-based redirects, navigation and UI guards.
+- Incident creation, listing, detail, assignment and resolution.
+- Technician catalog for assignment.
+- Catalogs for areas and incident types.
+- Resolution time display using `fecha_resolucion` / `tiempo_resolucion`.
+- Manager dashboard metrics derived from incident data.
+- Internal frontend alerts for supervisor and technician workflows.
+- Mobile/tablet navigation through a hamburger drawer.
 
 Validated core flow:
 
 ```txt
 Operator creates an incident
-Supervisor assigns a technician
-Technician resolves the incident
-Supervisor / Manager reviews traceability
+Supervisor receives an internal alert and assigns a technician
+Technician receives an internal alert and resolves the incident
+Manager reviews weekly operational metrics
 ```
+
+Out of scope for this API contract:
+
+- Public user registration.
+- Password reset.
+- Push/email/realtime notifications.
+- Full backend notification persistence.
+- Root cause selection during resolution until backend data is available.
+- Advanced analytics beyond the MVP dashboard/report views.
 
 ---
 
@@ -54,7 +61,7 @@ NEXT_PUBLIC_API_URL=/api/backend
 
 ### Server-side backend target
 
-The Next.js proxy forwards requests server-side to the Django REST API on Render:
+The proxy forwards requests server-side to the Django REST API on Render:
 
 ```txt
 https://s04-26-equipo-19-web-app-development.onrender.com/api
@@ -70,23 +77,15 @@ BACKEND_API_URL=https://s04-26-equipo-19-web-app-development.onrender.com/api
 
 `NEXT_PUBLIC_API_URL` must not point directly to Render in production.
 
-Wrong:
-
 ```env
+# Wrong
 NEXT_PUBLIC_API_URL=https://s04-26-equipo-19-web-app-development.onrender.com/api
-```
 
-Correct:
-
-```env
+# Correct
 NEXT_PUBLIC_API_URL=/api/backend
 ```
 
----
-
-## Frontend Proxy Layer
-
-The proxy route is implemented at:
+Proxy route:
 
 ```txt
 frontend/src/app/api/backend/[...path]/route.js
@@ -102,77 +101,102 @@ Browser
 → Render Django REST API
 ```
 
-This avoids mobile authentication issues caused by cross-site cookies between Vercel and Render, especially in:
-
-- Mobile browsers.
-- Safari iOS.
-- Embedded browsers such as WhatsApp WebView.
-- HttpOnly cookie authentication flows.
-
-### Endpoint Mapping
-
-Browser request:
-
-```txt
-POST /api/backend/auth/login
-```
-
-Forwarded server-side to:
-
-```txt
-POST https://s04-26-equipo-19-web-app-development.onrender.com/api/auth/login/
-```
-
-Browser request:
-
-```txt
-GET /api/backend/auth/me
-```
-
-Forwarded server-side to:
-
-```txt
-GET https://s04-26-equipo-19-web-app-development.onrender.com/api/auth/me/
-```
+This avoids cross-site cookie issues in mobile browsers and embedded WebViews.
 
 ---
 
-## Authentication Strategy
+## Authentication
 
 OpsCore uses backend-managed HttpOnly cookies.
 
-The frontend:
+Frontend rules:
 
-- Sends authenticated requests with `credentials: "include"`.
-- Does not store access tokens in `localStorage`.
-- Does not store refresh tokens in `localStorage`.
-- Does not send `Authorization: Bearer`.
-- Validates the active session through `GET /api/backend/auth/me`.
-- May cache only non-sensitive user data for UI rendering.
+- Use `credentials: "include"` in authenticated requests.
+- Do not store access tokens in `localStorage`.
+- Do not store refresh tokens in `localStorage`.
+- Do not send `Authorization: Bearer` from the frontend.
+- Validate session state through `GET /api/backend/auth/me`.
+- Cache only non-sensitive user data for UI rendering.
 
-The backend:
+### Login
 
-- Validates credentials.
-- Sets HttpOnly cookies.
-- Invalidates session/cookies on logout.
-- Protects private endpoints with backend permissions.
+```http
+POST /api/backend/auth/login
+```
+
+Backend target:
+
+```http
+POST /api/auth/login/
+```
+
+Body:
+
+```json
+{
+  "email": "user@example.com",
+  "password": "password"
+}
+```
+
+Expected behavior:
+
+- Backend validates credentials.
+- Backend sets HttpOnly cookies.
+- Frontend calls `/api/backend/auth/me`.
+- Frontend redirects by role.
+
+### Logout
+
+```http
+POST /api/backend/auth/logout
+```
+
+Backend target:
+
+```http
+POST /api/auth/logout/
+```
+
+Expected behavior:
+
+- Backend invalidates session/cookies.
+- Frontend clears cached non-sensitive user data.
+- User returns to `/`.
+
+### Current user
+
+```http
+GET /api/backend/auth/me
+```
+
+Backend target:
+
+```http
+GET /api/auth/me/
+```
+
+Expected behavior:
+
+- Returns authenticated user when cookies are valid.
+- Returns `401` or `403` when there is no active session.
+
+Expected user shape consumed by frontend:
+
+```txt
+id
+name / nombre / username
+email
+role / rol
+areaId / area
+areaName / area_nombre
+```
 
 ---
 
-## API Conventions
+## Roles and Frontend Access Matrix
 
-- Backend resources use Spanish endpoint names such as `reportes`, `usuarios`, `areas`.
-- JSON fields are mostly `snake_case`.
-- Frontend maps backend values to Spanish UI labels.
-- Dates are returned by the backend.
-- IDs are numeric in current backend responses.
-- Frontend normalization lives mainly in `frontend/src/lib/api.js` and `frontend/src/lib/authApi.js`.
-
----
-
-## Role Names
-
-Expected role values:
+Expected backend role values:
 
 ```txt
 operador
@@ -192,13 +216,60 @@ Manager
 Admin
 ```
 
+Default route after login:
+
+| Role | Default route |
+| --- | --- |
+| operador | `/incidents/new` |
+| supervisor | `/incidents` |
+| tecnico | `/incidents` |
+| manager | `/dashboard` |
+| admin | `/dashboard` |
+
+Frontend route visibility:
+
+| Route | operador | supervisor | tecnico | manager | admin |
+| --- | --- | --- | --- | --- | --- |
+| `/incidents/new` | Yes | No | No | No | Yes |
+| `/dashboard` | No | Yes | Yes | Yes | Yes |
+| `/incidents` | No | Yes | Yes | Yes | Yes |
+| `/incidents/<id>` | No | Yes | Assigned only in UI | Yes | Yes |
+| `/reports` | No | No | No | Yes | Yes |
+
+Action permissions:
+
+| Action | Allowed roles |
+| --- | --- |
+| Create incident | operador, admin |
+| Assign technician | supervisor, admin |
+| Resolve incident | assigned tecnico, admin |
+| View manager metrics | manager, admin |
+
+Important:
+
+```txt
+Frontend guards are UX protection.
+Backend must remain the source of truth for real authorization.
+```
+
+---
+
+## API Conventions
+
+- Backend resources use Spanish endpoint names such as `reportes`, `usuarios`, `areas`.
+- JSON fields are mostly `snake_case`.
+- Frontend maps backend fields and values in `frontend/src/lib/api.js`.
+- Frontend authentication mapping lives in `frontend/src/lib/authApi.js`.
+- IDs are numeric in current backend responses.
+- Date values are ISO strings returned by backend.
+
 ---
 
 ## Main Resources
 
 ### Reporte / Incident
 
-Relevant backend fields commonly consumed by frontend:
+Relevant backend fields consumed by the frontend:
 
 ```txt
 id
@@ -213,6 +284,7 @@ prioridad
 estado
 turno
 sector_ubicacion
+reportado_por
 reportado_por_nombre
 asignado_a
 asignado_a_nombre
@@ -226,7 +298,32 @@ historial
 archivos
 ```
 
-### Usuario / Assignable Technician
+Frontend normalized fields commonly used by UI:
+
+```txt
+id
+title
+description
+area
+type
+priority
+status
+shift
+location
+reportedBy
+assignedTo
+assignedToId
+createdAt
+assignedAt
+resolvedAt
+resolutionTime
+resolutionNote
+rootCause
+history
+raw
+```
+
+### Usuario / Technician
 
 Relevant fields consumed by frontend:
 
@@ -239,99 +336,23 @@ area
 activo
 ```
 
-The technician selector must only use active technician users returned by:
+The technician selector must use:
 
-```txt
+```http
 GET /api/backend/usuarios/tecnicos
 ```
 
-The proxy forwards that request to:
+Backend target:
 
-```txt
+```http
 GET /api/usuarios/tecnicos/
 ```
 
----
-
-# Endpoints
-
-## Authentication
-
-### Login
-
-Browser-facing endpoint:
-
-```http
-POST /api/backend/auth/login
-```
-
-Backend target:
-
-```http
-POST /api/auth/login/
-```
-
-Expected request body:
-
-```json
-{
-  "email": "operador@opscore.com",
-  "password": "password"
-}
-```
-
-Expected behavior:
-
-- Backend validates credentials.
-- Backend sets HttpOnly cookies.
-- Frontend validates session using `/api/backend/auth/me`.
+Do not use the general users endpoint for the assignment selector.
 
 ---
 
-### Logout
-
-Browser-facing endpoint:
-
-```http
-POST /api/backend/auth/logout
-```
-
-Backend target:
-
-```http
-POST /api/auth/logout/
-```
-
-Expected behavior:
-
-- Backend invalidates the session/cookies.
-- Frontend clears non-sensitive cached user data.
-- User is redirected to `/`.
-
----
-
-### Current authenticated user
-
-Browser-facing endpoint:
-
-```http
-GET /api/backend/auth/me
-```
-
-Backend target:
-
-```http
-GET /api/auth/me/
-```
-
-Expected behavior:
-
-- Returns authenticated user if session cookies are valid.
-- Returns `401` or `403` when there is no active session.
-
----
-
-## Incidents / Reports
+## Incidents / Reports Endpoints
 
 ### List reports
 
@@ -345,19 +366,20 @@ Backend target:
 GET /api/reportes/
 ```
 
-Expected roles:
+Expected frontend roles:
 
 ```txt
-operador
 supervisor
 tecnico
 manager
 admin
 ```
 
-Actual visibility depends on backend permissions.
+Notes:
 
----
+- Supervisor and manager can see global operational traceability in the UI.
+- Technician visibility is filtered in the frontend to assigned incidents.
+- Backend should also enforce final visibility rules.
 
 ### Create report
 
@@ -378,7 +400,7 @@ operador
 admin
 ```
 
-Expected request body:
+Body:
 
 ```json
 {
@@ -392,7 +414,11 @@ Expected request body:
 }
 ```
 
----
+Expected behavior:
+
+- Report is created as `abierto`.
+- Reporter is inferred by backend from the authenticated session.
+- Technician assignment should remain empty until supervisor assigns one.
 
 ### Get report detail
 
@@ -406,7 +432,19 @@ Backend target:
 GET /api/reportes/<id>/
 ```
 
----
+Expected frontend roles:
+
+```txt
+supervisor
+tecnico asignado
+manager
+admin
+```
+
+Notes:
+
+- Detail responses are used to read full history and resolution timing.
+- Detail responses may include fields not present in the list response.
 
 ### Assign technician
 
@@ -424,11 +462,10 @@ Expected roles:
 
 ```txt
 supervisor
-manager
 admin
 ```
 
-Expected request body:
+Body:
 
 ```json
 {
@@ -438,11 +475,10 @@ Expected request body:
 
 Expected behavior:
 
-- The selected technician is assigned.
+- Selected technician is assigned.
 - Report status changes to `en_proceso` or equivalent backend status.
 - Assignment persists after reload.
-
----
+- Closed incidents should not accept new assignment.
 
 ### Resolve report
 
@@ -456,13 +492,14 @@ Backend target:
 PATCH /api/reportes/<id>/resolver/
 ```
 
-Expected role:
+Expected roles:
 
 ```txt
 tecnico asignado
+admin
 ```
 
-Expected request body:
+Body:
 
 ```json
 {
@@ -472,14 +509,15 @@ Expected request body:
 
 Expected behavior:
 
-- Report status changes to closed/resolved according to backend mapping.
+- Report status changes to closed/resolved.
 - Solution is stored.
 - Resolution date is stored.
-- List and detail views persist the final state after reload.
+- Resolution duration is available through `fecha_resolucion` and/or `tiempo_resolucion`.
+- Final state persists after reload.
 
 ---
 
-## Catalogs
+## Catalog Endpoints
 
 ### Areas
 
@@ -517,6 +555,16 @@ Backend target:
 GET /api/causas-raiz/
 ```
 
+Current status:
+
+```txt
+Endpoint exists and returns 200.
+Production catalog may currently return [].
+Frontend is prepared to read root cause data when backend provides it.
+```
+
+Root cause is not currently required in the frontend resolution form.
+
 ### Active technicians
 
 ```http
@@ -529,79 +577,112 @@ Backend target:
 GET /api/usuarios/tecnicos/
 ```
 
-Important:
+---
+
+## Dashboard and Metrics
+
+The frontend currently derives dashboard metrics from incident data.
+
+Used data:
 
 ```txt
-Do not use GET /api/usuarios/ for the assignment selector.
+GET /api/backend/reportes
+GET /api/backend/reportes/<id> for closed incidents missing resolution timing
+```
+
+Metrics currently shown:
+
+- Total visible incidents.
+- Open incidents.
+- In-progress incidents.
+- Closed incidents.
+- Internal workflow alerts.
+- Weekly manager summary.
+- Average resolution time.
+- Grouping by area.
+- Grouping by incident type.
+- Grouping by root cause when data exists.
+
+Optional backend endpoint:
+
+```http
+GET /api/backend/reportes/dashboard
+```
+
+Backend target:
+
+```http
+GET /api/reportes/dashboard/
+```
+
+Current expectation:
+
+```txt
+This endpoint may complement future analytics, but the MVP frontend does not depend on it for the main workflow.
 ```
 
 ---
 
-# Status and Value Mapping
+## Internal Alerts
 
-## Priority
+Current MVP alerts are frontend-derived, not backend-persisted notifications.
 
-Backend values:
-
-```txt
-baja
-media
-alta
-critica
-```
-
-Frontend labels:
+Supervisor alert rule:
 
 ```txt
-Baja
-Media
-Alta
-Crítica
+Open incident → requires supervisor attention / assignment
 ```
 
-## Status
-
-Backend values:
+Technician alert rule:
 
 ```txt
-abierto
-en_proceso
-asignado
-resuelto
-cerrado
+Assigned to current technician and not resolved → pending work
 ```
 
-Frontend labels:
+Out of scope for current MVP:
 
-```txt
-Abierto
-En proceso
-Cerrado
-```
-
-## Shift
-
-Backend values:
-
-```txt
-manana
-tarde
-noche
-```
-
-Frontend labels:
-
-```txt
-Mañana
-Tarde
-Noche
-```
+- Push notifications.
+- Email notifications.
+- WebSocket/realtime delivery.
+- Backend read/unread notification state.
+- Notification persistence per user.
 
 ---
 
-# Error Handling
+## Value Mapping
 
-The backend may return DRF-style errors:
+### Priority
+
+| Backend | Frontend |
+| --- | --- |
+| `baja` | Baja |
+| `media` | Media |
+| `alta` | Alta |
+| `critica` | Crítica |
+
+### Status
+
+| Backend | Frontend |
+| --- | --- |
+| `abierto` | Abierto |
+| `en_proceso` | En proceso |
+| `asignado` | En proceso |
+| `resuelto` | Cerrado |
+| `cerrado` | Cerrado |
+
+### Shift
+
+| Backend | Frontend |
+| --- | --- |
+| `manana` | Mañana |
+| `tarde` | Tarde |
+| `noche` | Noche |
+
+---
+
+## Error Handling
+
+Backend may return DRF-style errors:
 
 ```json
 {
@@ -615,7 +696,7 @@ The backend may return DRF-style errors:
 }
 ```
 
-Frontend should extract readable messages from:
+Frontend should extract readable errors from:
 
 ```txt
 detail
@@ -623,46 +704,51 @@ message
 first validation field
 ```
 
----
+Expected HTTP status codes:
 
-# Expected HTTP Status Codes
-
-```txt
-200 OK             Successful GET/PATCH/login/logout depending on endpoint
-201 Created        Successful POST report creation
-400 Bad Request    Invalid request body or validation error
-401 Unauthorized   Missing or invalid session
-403 Forbidden      Authenticated user without permission
-404 Not Found      Resource not found
-500 Server Error   Unexpected backend error
-```
+| Status | Meaning |
+| --- | --- |
+| `200 OK` | Successful GET/PATCH/login/logout depending on endpoint |
+| `201 Created` | Successful report creation |
+| `400 Bad Request` | Invalid request body or validation error |
+| `401 Unauthorized` | Missing or invalid session |
+| `403 Forbidden` | Authenticated user without permission |
+| `404 Not Found` | Resource not found |
+| `500 Server Error` | Unexpected backend error |
 
 ---
 
-# QA-Critical Contract Rules
+## QA-Critical Contract Rules
 
-Before demo or production QA, validate:
+Validate before demo or production QA:
 
 - `POST /api/backend/auth/login` works.
 - `GET /api/backend/auth/me` works after login.
+- Browser does not call Render directly.
+- No access/refresh token is stored in `localStorage`.
+- Role redirects work:
+  - operador → `/incidents/new`
+  - supervisor → `/incidents`
+  - tecnico → `/incidents`
+  - manager → `/dashboard`
 - `POST /api/backend/reportes` creates incidents.
-- `GET /api/backend/reportes` lists incidents.
+- `GET /api/backend/reportes` lists incidents for allowed roles.
 - `GET /api/backend/reportes/<id>` loads detail.
 - `GET /api/backend/usuarios/tecnicos` loads active technicians.
 - `PATCH /api/backend/reportes/<id>/asignar` assigns technician.
 - `PATCH /api/backend/reportes/<id>/resolver` resolves incident.
-- Browser does not call Render directly.
-- No access/refresh token is stored in `localStorage`.
+- Resolution timing is visible after closing incidents.
+- Manager dashboard shows weekly summary metrics.
 
 ---
 
-# Open Items
+## Open Items
 
-The following items may still require backend/product confirmation:
+Backend/product confirmation still recommended for:
 
-1. Final incident visibility rules by role and area.
-2. Whether technicians can only resolve incidents assigned to them.
-3. Whether managers can resolve incidents or only supervise.
-4. Whether admins should have all actions or a restricted administration scope.
-5. Whether `/api/reportes/dashboard/` replaces or complements metrics derived from `/api/reportes/`.
-6. Final production test accounts for all roles.
+1. Final backend enforcement of incident visibility by role.
+2. Whether technicians are restricted server-side to assigned incidents only.
+3. Preventing assignment changes on closed incidents server-side.
+4. Root cause catalog loading and persistence during resolution.
+5. Whether `/api/reportes/dashboard/` will replace or complement frontend-derived metrics.
+6. Final sanitized test accounts for internal QA only.

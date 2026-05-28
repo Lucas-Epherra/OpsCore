@@ -1,20 +1,22 @@
-# Guía para correr el Frontend de OpsCore en local
+# OpsCore — Frontend Local Setup
 
-Esta guía explica cómo levantar el frontend de **OpsCore** en una máquina local usando el backend real desplegado en Render a través del proxy interno de Next.js.
+## Purpose
 
-> **Importante:** OpsCore usa **Next.js App Router**. No se debe abrir un archivo `index.html` con Live Server. La aplicación se ejecuta con el servidor de desarrollo de Next.js y se prueba desde el navegador.
+This guide explains how to run the OpsCore frontend locally using the real Django REST Framework backend deployed on Render through the internal Next.js proxy.
+
+OpsCore uses **Next.js App Router**. Do not open an `index.html` file with Live Server. Run the app with the Next.js dev server.
 
 ---
 
-## 1. Requisitos previos
+## Requirements
 
-Antes de empezar, asegurarse de tener instalado:
+Install:
 
 - Node.js
 - npm
 - Git
 
-Verificación:
+Check versions:
 
 ```bash
 node -v
@@ -24,25 +26,21 @@ git --version
 
 ---
 
-## 2. Clonar el proyecto
+## Clone and Select Branch
 
 ```bash
 git clone https://github.com/No-Country-simulation/S04-26-Equipo-19-Web-App-Development.git
 cd S04-26-Equipo-19-Web-App-Development
 ```
 
----
-
-## 3. Usar la rama correcta
-
-Para trabajo diario y QA de integración:
+For integration work:
 
 ```bash
 git checkout develop
 git pull origin develop
 ```
 
-Para validar exactamente la versión productiva:
+For production parity:
 
 ```bash
 git checkout main
@@ -51,54 +49,45 @@ git pull origin main
 
 ---
 
-## 4. Entrar a la carpeta del frontend
+## Install Frontend Dependencies
 
 ```bash
 cd frontend
-```
-
-Todos los comandos de Node deben ejecutarse dentro de `frontend/`.
-
----
-
-## 5. Instalar dependencias
-
-```bash
 npm install
 ```
 
+All Node commands must run from `frontend/`.
+
 ---
 
-## 6. Configurar variables de entorno
+## Environment Variables
 
-Crear o revisar el archivo:
+Create or review:
 
 ```txt
 frontend/.env.local
 ```
 
-Contenido esperado:
+Expected content:
 
 ```env
 NEXT_PUBLIC_API_URL=/api/backend
 BACKEND_API_URL=https://s04-26-equipo-19-web-app-development.onrender.com/api
 ```
 
-### Importante
-
-`NEXT_PUBLIC_API_URL` debe apuntar al proxy interno de Next:
+Important:
 
 ```env
 NEXT_PUBLIC_API_URL=/api/backend
 ```
 
-No debe apuntar directo a Render en producción ni en pruebas mobile:
+Do not point the browser directly to Render:
 
 ```env
 NEXT_PUBLIC_API_URL=https://s04-26-equipo-19-web-app-development.onrender.com/api
 ```
 
-El proxy está implementado en:
+The proxy is implemented at:
 
 ```txt
 frontend/src/app/api/backend/[...path]/route.js
@@ -106,13 +95,13 @@ frontend/src/app/api/backend/[...path]/route.js
 
 ---
 
-## 7. Levantar el servidor de desarrollo
+## Run Locally
 
 ```bash
 npm run dev
 ```
 
-Luego abrir:
+Open:
 
 ```txt
 http://localhost:3000
@@ -120,131 +109,9 @@ http://localhost:3000
 
 ---
 
-## 8. Rutas principales
+## Build Check
 
-| Ruta | Descripción |
-| --- | --- |
-| `/` | Login / landing de acceso |
-| `/dashboard` | Panel principal protegido |
-| `/incidents` | Listado de incidentes reales |
-| `/incidents/new` | Formulario de creación de incidente |
-| `/incidents/[id]` | Detalle de incidente |
-| `/reports` | Reportes y métricas operativas |
-
-Las rutas privadas requieren sesión activa validada contra el backend.
-
----
-
-## 9. Autenticación local
-
-La autenticación funciona con cookies HttpOnly gestionadas por el backend y servidas al navegador mediante el proxy interno de Next.
-
-El frontend:
-
-- Usa `credentials: "include"` en requests autenticadas.
-- Valida sesión con `GET /api/backend/auth/me`.
-- No guarda access tokens en `localStorage`.
-- No guarda refresh tokens en `localStorage`.
-- No envía `Authorization: Bearer`.
-
-Endpoints browser-facing:
-
-```txt
-POST /api/backend/auth/login
-POST /api/backend/auth/logout
-GET  /api/backend/auth/me
-```
-
-El proxy reenvía a:
-
-```txt
-POST /api/auth/login/
-POST /api/auth/logout/
-GET  /api/auth/me/
-```
-
----
-
-## 10. Flujo principal para probar en local
-
-### Operador
-
-1. Iniciar sesión como operador.
-2. Entrar a `/incidents/new`.
-3. Crear un incidente.
-4. Confirmar que aparece en `/incidents`.
-5. Abrir el detalle.
-
-### Supervisor o manager
-
-1. Iniciar sesión como supervisor o manager.
-2. Abrir un incidente abierto.
-3. Cargar técnicos disponibles.
-4. Asignar técnico.
-5. Confirmar que el incidente pasa a `En proceso`.
-
-### Técnico
-
-1. Iniciar sesión como técnico asignado.
-2. Abrir el incidente asignado.
-3. Completar solución aplicada.
-4. Resolver/cerrar el incidente.
-5. Confirmar persistencia después de recargar.
-
----
-
-## 11. Endpoints reales integrados
-
-Browser-facing endpoints esperados:
-
-```txt
-GET    /api/backend/reportes
-POST   /api/backend/reportes
-GET    /api/backend/reportes/<id>
-PATCH  /api/backend/reportes/<id>/asignar
-PATCH  /api/backend/reportes/<id>/resolver
-GET    /api/backend/reportes/dashboard
-GET    /api/backend/areas
-GET    /api/backend/tipos-incidente
-GET    /api/backend/causas-raiz
-GET    /api/backend/usuarios/tecnicos
-```
-
-> Para el selector de asignación se debe usar `/api/backend/usuarios/tecnicos`. No usar `/api/backend/usuarios` para cargar técnicos.
-
----
-
-## 12. Estructura importante del frontend
-
-```txt
-frontend/src/app
-```
-
-Rutas de Next.js App Router, incluyendo el proxy en `api/backend/[...path]/route.js`.
-
-```txt
-frontend/src/components
-```
-
-Componentes reutilizables y secciones de UI.
-
-```txt
-frontend/src/components/layout
-```
-
-Navbar, Sidebar y navegación responsive mobile/tablet.
-
-```txt
-frontend/src/lib
-```
-
-Capa de integración con API real y manejo de sesión no sensible.
-
----
-
-## 13. Validar build
-
-Antes de avisar que algo está listo:
+Before opening a PR or reporting completion:
 
 ```bash
 npm run build
@@ -252,46 +119,218 @@ npm run build
 
 ---
 
-## 14. DevTools recomendado
+## Main Routes
 
-Durante pruebas, abrir Chrome DevTools.
+| Route | Access |
+| --- | --- |
+| `/` | Login / access screen |
+| `/dashboard` | Supervisor, technician, manager, admin |
+| `/incidents` | Supervisor, technician, manager, admin |
+| `/incidents/new` | Operator, admin |
+| `/incidents/[id]` | Supervisor, technician, manager, admin |
+| `/reports` | Manager, admin |
+
+Private routes require a valid backend session.
+
+---
+
+## Role-Based Redirects
+
+After login:
+
+| Role | Redirect |
+| --- | --- |
+| operador | `/incidents/new` |
+| supervisor | `/incidents` |
+| tecnico | `/incidents` |
+| manager | `/dashboard` |
+| admin | `/dashboard` |
+
+---
+
+## Local Authentication Flow
+
+Authentication uses backend-managed HttpOnly cookies through the Next.js proxy.
+
+Browser-facing endpoints:
+
+```txt
+POST /api/backend/auth/login
+GET  /api/backend/auth/me
+POST /api/backend/auth/logout
+```
+
+The proxy forwards to Render:
+
+```txt
+POST /api/auth/login/
+GET  /api/auth/me/
+POST /api/auth/logout/
+```
+
+Frontend rules:
+
+- Use `credentials: "include"`.
+- Do not store access tokens in `localStorage`.
+- Do not store refresh tokens in `localStorage`.
+- Do not send `Authorization: Bearer`.
+- Only cache non-sensitive user data for UI rendering.
+
+---
+
+## Local QA Flow
+
+### Operator
+
+1. Login as operator.
+2. Confirm redirect to `/incidents/new`.
+3. Create an incident.
+4. Confirm the report persists.
+
+Expected:
+
+- Operator only sees the incident creation flow.
+- Operator does not access dashboard, incident list, detail, or reports.
+
+### Supervisor
+
+1. Login as supervisor.
+2. Confirm redirect to `/incidents`.
+3. Review internal alert for open incidents.
+4. Open an incident detail.
+5. Assign a technician.
+
+Expected:
+
+- Supervisor sees dashboard and incident list/detail.
+- Supervisor can assign technicians.
+- Supervisor cannot create or resolve incidents.
+
+### Technician
+
+1. Login as technician.
+2. Confirm redirect to `/incidents`.
+3. Review assignment alerts.
+4. Open an assigned incident.
+5. Register the solution.
+6. Resolve/close the incident.
+
+Expected:
+
+- Technician sees assigned incidents.
+- Technician can resolve assigned incidents.
+- Technician cannot create incidents or access reports.
+
+### Manager
+
+1. Login as manager.
+2. Confirm redirect to `/dashboard`.
+3. Review weekly summary and resolution metrics.
+4. Review incidents in read-only mode.
+5. Open `/reports` if needed.
+
+Expected:
+
+- Manager sees dashboard, incidents, detail, and reports.
+- Manager does not create, assign, or resolve incidents.
+- Root cause may show as “Sin causa raíz registrada” if backend has no catalog data.
+
+---
+
+## Integrated Browser-Facing Endpoints
+
+```txt
+GET    /api/backend/reportes
+POST   /api/backend/reportes
+GET    /api/backend/reportes/<id>
+PATCH  /api/backend/reportes/<id>/asignar
+PATCH  /api/backend/reportes/<id>/resolver
+GET    /api/backend/areas
+GET    /api/backend/tipos-incidente
+GET    /api/backend/causas-raiz
+GET    /api/backend/usuarios/tecnicos
+```
+
+Use `/api/backend/usuarios/tecnicos` for assignment. Do not use `/api/backend/usuarios` for the technician selector.
+
+---
+
+## Important Frontend Paths
+
+```txt
+frontend/src/app
+frontend/src/app/api/backend/[...path]/route.js
+frontend/src/components
+frontend/src/components/auth
+frontend/src/components/incidents
+frontend/src/components/layout
+frontend/src/components/reports
+frontend/src/hooks
+frontend/src/lib
+```
+
+Key files:
+
+```txt
+frontend/src/lib/api.js
+frontend/src/lib/authApi.js
+frontend/src/lib/authStorage.js
+frontend/src/lib/rolePermissions.js
+frontend/src/hooks/useAuthSession.js
+```
+
+---
+
+## DevTools Validation
+
+Open Chrome DevTools during testing.
 
 ### Network
 
-Confirmar que el navegador llama al proxy:
+Expected examples:
 
 ```txt
-POST /api/backend/auth/login          200
-GET  /api/backend/auth/me             200
-GET  /api/backend/reportes            200
-POST /api/backend/reportes            200/201
-GET  /api/backend/usuarios/tecnicos   200
+POST  /api/backend/auth/login              200
+GET   /api/backend/auth/me                 200
+GET   /api/backend/reportes                200
+POST  /api/backend/reportes                200/201
+GET   /api/backend/usuarios/tecnicos       200
 PATCH /api/backend/reportes/<id>/asignar   200
 PATCH /api/backend/reportes/<id>/resolver  200
 ```
 
-El navegador no debe llamar directo a:
+The browser should not call:
 
 ```txt
 https://s04-26-equipo-19-web-app-development.onrender.com/api
 ```
 
+### Application
+
+Check:
+
+- No `access` token in localStorage.
+- No `refresh` token in localStorage.
+- No JWTs in localStorage.
+- Session cookies exist after login.
+- Session cookies are HttpOnly.
+
 ---
 
-## 15. Responsive
+## Responsive Checks
 
-Validar:
+Validate:
 
-- Mobile: sidebar oculto.
-- Tablet: sidebar oculto.
+- Mobile: sidebar hidden.
+- Tablet: sidebar hidden.
 - Desktop: sidebar visible.
-- Mobile/tablet: menú hamburguesa visible.
-- Drawer mobile muestra usuario, rol, navegación y logout.
-- No hay overflow horizontal.
+- Mobile/tablet: hamburger menu visible.
+- Drawer shows user, role, allowed navigation, and logout.
+- No horizontal overflow.
 
 ---
 
-## 16. Comandos rápidos
+## Quick Commands
 
 ```bash
 git checkout develop
@@ -301,7 +340,7 @@ npm install
 npm run dev
 ```
 
-Validar build:
+Build:
 
 ```bash
 npm run build
