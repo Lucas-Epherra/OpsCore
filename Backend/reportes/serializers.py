@@ -18,7 +18,7 @@ class TipoIncidenteSerializer(serializers.ModelSerializer):
 class CausaRaizSerializer(serializers.ModelSerializer):
     class Meta:
         model = CausaRaiz
-        fields = ['id', 'nombre', 'descripcion', 'categoria']
+        fields = ['id', 'nombre', 'descripcion']
 
 
 class HistorialReporteSerializer(serializers.ModelSerializer):
