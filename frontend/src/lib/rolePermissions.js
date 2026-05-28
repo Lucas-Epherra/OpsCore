@@ -8,24 +8,61 @@ const ROLES = {
 
 /**
  * Normaliza el rol recibido desde backend.
+ *
+ * El backend puede devolver valores con mayúsculas, espacios o tildes.
+ *
+ * @param {unknown} role - Rol recibido desde backend o storage.
+ * @returns {string} Rol normalizado.
  */
 export function normalizeRole(role) {
-  return String(role || "").trim().toLowerCase();
+  return String(role || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * Devuelve la ruta inicial esperada según el rol autenticado.
+ *
+ * Regla MVP:
+ * - Operador reporta incidentes.
+ * - Supervisor gestiona/asigna incidentes.
+ * - Técnico revisa incidentes asignados.
+ * - Manager inicia en dashboard operativo.
+ * - Admin queda como fallback amplio.
+ *
+ * @param {{ role?: string } | null | undefined} user - Usuario autenticado.
+ * @returns {string} Ruta inicial.
+ */
+export function getDefaultRouteByRole(user) {
+  const role = normalizeRole(user?.role);
+
+  const routesByRole = {
+    [ROLES.OPERATOR]: "/incidents/new",
+    [ROLES.SUPERVISOR]: "/incidents",
+    [ROLES.TECHNICIAN]: "/incidents",
+    [ROLES.MANAGER]: "/dashboard",
+    [ROLES.ADMIN]: "/dashboard",
+  };
+
+  return routesByRole[role] || "/dashboard";
 }
 
 /**
  * Indica si el usuario puede crear/reportar incidentes.
+ *
+ * Flujo esperado:
+ * - Operador reporta incidentes.
+ * - Admin mantiene acceso amplio si existe en el futuro.
+ *
+ * @param {{ role?: string } | null | undefined} user - Usuario autenticado.
+ * @returns {boolean} True si puede crear incidentes.
  */
 export function canCreateIncident(user) {
   const role = normalizeRole(user?.role);
 
-  return [
-    ROLES.OPERATOR,
-    ROLES.SUPERVISOR,
-    ROLES.TECHNICIAN,
-    ROLES.MANAGER,
-    ROLES.ADMIN,
-  ].includes(role);
+  return [ROLES.OPERATOR, ROLES.ADMIN].includes(role);
 }
 
 /**
@@ -33,12 +70,15 @@ export function canCreateIncident(user) {
  *
  * Flujo esperado:
  * - Supervisor asigna técnico.
- * - Manager/Admin tienen acceso amplio.
+ * - Admin mantiene acceso amplio si existe en el futuro.
+ *
+ * @param {{ role?: string } | null | undefined} user - Usuario autenticado.
+ * @returns {boolean} True si puede asignar incidentes.
  */
 export function canAssignIncident(user) {
   const role = normalizeRole(user?.role);
 
-  return [ROLES.SUPERVISOR, ROLES.MANAGER, ROLES.ADMIN].includes(role);
+  return [ROLES.SUPERVISOR, ROLES.ADMIN].includes(role);
 }
 
 /**
@@ -46,16 +86,16 @@ export function canAssignIncident(user) {
  *
  * Flujo esperado:
  * - Técnico asignado resuelve.
- * - Manager/Admin tienen acceso amplio.
+ * - Admin mantiene acceso amplio si existe en el futuro.
  *
- * Nota: si backend todavía no habilita manager para resolver, el frontend
- * puede mostrar la acción, pero la API devolverá 403 hasta que backend alinee
- * permisos.
+ * @param {{ id?: string | number, role?: string } | null | undefined} user - Usuario autenticado.
+ * @param {{ assignedToId?: string | number } | null | undefined} incident - Incidente.
+ * @returns {boolean} True si puede cerrar el incidente.
  */
 export function canResolveIncident(user, incident) {
   const role = normalizeRole(user?.role);
 
-  if ([ROLES.MANAGER, ROLES.ADMIN].includes(role)) {
+  if (role === ROLES.ADMIN) {
     return true;
   }
 
@@ -68,6 +108,9 @@ export function canResolveIncident(user, incident) {
 
 /**
  * Indica si el usuario puede acceder a vistas analíticas.
+ *
+ * @param {{ role?: string } | null | undefined} user - Usuario autenticado.
+ * @returns {boolean} True si puede ver reportes.
  */
 export function canViewReports(user) {
   const role = normalizeRole(user?.role);
@@ -77,6 +120,9 @@ export function canViewReports(user) {
 
 /**
  * Devuelve un texto simple para explicar permisos insuficientes.
+ *
+ * @param {unknown} role - Rol recibido.
+ * @returns {string} Label legible.
  */
 export function getRoleLabel(role) {
   const normalizedRole = normalizeRole(role);
