@@ -17,19 +17,9 @@ class TipoIncidente(models.Model):  # ← nuevo: reemplaza los choices hardcodea
         return self.nombre
 
 
-class CausaRaiz(models.Model):  # ← nuevo
-    CATEGORIAS = [
-        ("humano", "Factor humano"),
-        ("equipo", "Falla de equipo"),
-        ("proceso", "Falla de proceso"),
-        ("material", "Material defectuoso"),
-        ("entorno", "Condiciones del entorno"),
-        ("otro", "Otro"),
-    ]
-
+class CausaRaiz(models.Model):
     nombre = models.CharField(max_length=100)
     descripcion = models.TextField(blank=True, null=True)
-    categoria = models.CharField(max_length=50, choices=CATEGORIAS, blank=True)
 
     def __str__(self):
         return self.nombre
