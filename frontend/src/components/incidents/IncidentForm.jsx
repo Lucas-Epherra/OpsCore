@@ -287,7 +287,11 @@ export default function IncidentForm() {
       };
 
       setLastSubmittedIncident(submittedIncident);
-      setSuccessMessage("Incidente registrado correctamente.");
+      setSuccessMessage(
+        submittedIncident.id
+          ? `Incidente #${submittedIncident.id} registrado correctamente.`
+          : "Incidente registrado correctamente. El ID estará disponible al consultar el listado.",
+      );
       setFormData(initialIncidentFormState);
       setErrors({});
 

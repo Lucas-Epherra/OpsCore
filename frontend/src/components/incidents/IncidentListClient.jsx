@@ -12,6 +12,10 @@ import {
   getRoleLabel,
   normalizeRole,
 } from "@/lib/rolePermissions";
+import {
+  getIncidentResolvedDate,
+  isResolvedIncident,
+} from "@/lib/incidentWorkflow";
 
 const ALL_FILTER_VALUE = "all";
 
@@ -64,23 +68,35 @@ const initialFilters = {
 };
 
 /**
- * Completa datos de asignación consultando el detalle cuando el usuario es técnico.
+ * Completa datos del listado con el detalle cuando la respuesta compacta no
+ * alcanza para cubrir reglas de visibilidad/alertas.
  *
- * El listado puede traer solo `asignado_a_nombre`, que no alcanza para filtrar
- * de forma segura por usuario. El detalle sí suele traer `asignado_a`.
+ * - Técnico: necesita `asignado_a` real para filtrar por usuario.
+ * - Supervisor/Admin: necesitan fecha de resolución para alertar cierres
+ *   recientes sin inundar con históricos.
  *
  * @param {Record<string, unknown>[]} incidents - Incidentes del listado.
  * @param {Record<string, unknown> | null | undefined} user - Usuario actual.
  * @returns {Promise<Record<string, unknown>[]>} Incidentes enriquecidos.
  */
-async function enrichIncidentsForTechnicianVisibility(incidents, user) {
-  if (normalizeRole(user?.role) !== "tecnico") {
+async function enrichIncidentsForRoleVisibility(incidents, user) {
+  const role = normalizeRole(user?.role);
+
+  if (!["tecnico", "supervisor", "admin", "administrador"].includes(role)) {
     return incidents;
   }
 
   return Promise.all(
     incidents.map(async (incident) => {
-      if (incident?.assignedToId) {
+      const technicianNeedsAssignmentData =
+        role === "tecnico" && !incident?.assignedToId;
+
+      const supervisorNeedsResolutionData =
+        ["supervisor", "admin", "administrador"].includes(role) &&
+        isResolvedIncident(incident) &&
+        !getIncidentResolvedDate(incident);
+
+      if (!technicianNeedsAssignmentData && !supervisorNeedsResolutionData) {
         return incident;
       }
 
@@ -181,7 +197,7 @@ export default function IncidentListClient({ initialIncidents }) {
 
     try {
       const loadedIncidents = await getIncidents();
-      const enrichedIncidents = await enrichIncidentsForTechnicianVisibility(
+      const enrichedIncidents = await enrichIncidentsForRoleVisibility(
         loadedIncidents,
         currentUser,
       );
@@ -433,13 +449,78 @@ function FilterSelect({ id, name, label, value, onChange, options }) {
  */
 function sortIncidentsByNewest(incidents) {
   return [...incidents].sort((firstIncident, secondIncident) => {
-    const firstDate = new Date(firstIncident.createdAt || 0).getTime();
-    const secondDate = new Date(secondIncident.createdAt || 0).getTime();
+    const firstTimestamp = getIncidentCreatedTimestamp(firstIncident);
+    const secondTimestamp = getIncidentCreatedTimestamp(secondIncident);
 
-    if (secondDate !== firstDate) {
-      return secondDate - firstDate;
+    if (secondTimestamp !== firstTimestamp) {
+      return secondTimestamp - firstTimestamp;
     }
 
-    return Number(secondIncident.id) - Number(firstIncident.id);
+    const firstId = getIncidentNumericId(firstIncident);
+    const secondId = getIncidentNumericId(secondIncident);
+
+    if (secondId !== firstId) {
+      return secondId - firstId;
+    }
+
+    return String(secondIncident.title || "").localeCompare(
+      String(firstIncident.title || ""),
+    );
   });
+}
+
+/**
+ * Obtiene un timestamp seguro de creación para ordenar cronológicamente.
+ *
+ * @param {Record<string, unknown>} incident - Incidente normalizado.
+ * @returns {number} Timestamp válido o 0.
+ */
+function getIncidentCreatedTimestamp(incident) {
+  const raw = incident?.raw || {};
+  const history = Array.isArray(incident?.history)
+    ? incident.history
+    : Array.isArray(raw?.historial)
+      ? raw.historial
+      : [];
+
+  const createdHistoryEntry = history.find((entry) => {
+    return String(entry?.accion || entry?.action || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim()
+      .toLowerCase()
+      .includes("creado");
+  });
+
+  const candidateDates = [
+    incident?.createdAt,
+    incident?.created_at,
+    incident?.fecha_reporte,
+    raw?.fecha_reporte,
+    raw?.created_at,
+    raw?.fecha_creacion,
+    createdHistoryEntry?.fecha,
+  ];
+
+  for (const candidateDate of candidateDates) {
+    const timestamp = new Date(candidateDate || 0).getTime();
+
+    if (Number.isFinite(timestamp) && timestamp > 0) {
+      return timestamp;
+    }
+  }
+
+  return 0;
+}
+
+/**
+ * Obtiene un ID numérico seguro para desempatar el orden cronológico.
+ *
+ * @param {Record<string, unknown>} incident - Incidente normalizado.
+ * @returns {number} ID numérico o 0.
+ */
+function getIncidentNumericId(incident) {
+  const id = Number(incident?.id ?? incident?.raw?.id ?? 0);
+
+  return Number.isFinite(id) ? id : 0;
 }
