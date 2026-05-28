@@ -238,6 +238,48 @@ export async function getIncidentTypes() {
 }
 
 /**
+ * Obtiene el catálogo real de causas raíz desde Django.
+ *
+ * Backend real:
+ * GET /api/causas-raiz/
+ *
+ * @returns {Promise<Array<{ id: string, name: string, description: string, raw: object }>>} Causas raíz normalizadas.
+ */
+export async function getRootCauses() {
+  try {
+    const response = await fetch(`${getApiUrl()}/causas-raiz/`, {
+      method: "GET",
+      credentials: "include",
+      cache: "no-store",
+    });
+
+    const responseData = await safelyReadJson(response);
+
+    assertAuthenticatedResponse(response, responseData);
+
+    if (!response.ok) {
+      throw new Error(
+        responseData?.detail ||
+          responseData?.message ||
+          "No se pudieron obtener las causas raíz.",
+      );
+    }
+
+    if (!Array.isArray(responseData)) {
+      return [];
+    }
+
+    return responseData.map(mapRootCauseToOption);
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new Error(CONNECTION_ERROR_MESSAGE);
+    }
+
+    throw error;
+  }
+}
+
+/**
  * Obtiene usuarios activos que pueden ser asignados como técnicos.
  *
  * Backend real:
@@ -342,11 +384,12 @@ export async function assignTechnicianToIncident(incidentId, technicianData) {
  * PATCH /api/reportes/:id/resolver/
  *
  * @param {string | number} incidentId - ID del reporte.
- * @param {string} resolutionNote - Solución aplicada.
+ * @param {string | { resolutionNote?: string, rootCauseId?: string | number }} resolutionData - Solución aplicada o payload de resolución.
  * @returns {Promise<object>} Reporte actualizado.
  */
-export async function resolveIncident(incidentId, resolutionNote) {
-  const cleanResolutionNote = resolutionNote.trim();
+export async function resolveIncident(incidentId, resolutionData) {
+  const cleanResolutionNote = getResolutionNoteFromPayload(resolutionData);
+  const rootCauseId = getRootCauseIdFromPayload(resolutionData);
 
   if (!cleanResolutionNote) {
     throw new Error("La solución aplicada es obligatoria.");
@@ -358,15 +401,21 @@ export async function resolveIncident(incidentId, resolutionNote) {
     );
   }
 
+  const requestBody = {
+    solucion: cleanResolutionNote,
+  };
+
+  if (rootCauseId) {
+    requestBody.causa_raiz = rootCauseId;
+  }
+
   try {
     const response = await fetch(
       `${getApiUrl()}/reportes/${incidentId}/resolver/`,
       {
         method: "PATCH",
         headers: buildJsonHeaders(),
-        body: JSON.stringify({
-          solucion: cleanResolutionNote,
-        }),
+        body: JSON.stringify(requestBody),
         credentials: "include",
         cache: "no-store",
       },
@@ -392,6 +441,38 @@ export async function resolveIncident(incidentId, resolutionNote) {
 
     throw error;
   }
+}
+
+/**
+ * Obtiene la solución desde el payload de resolución.
+ *
+ * Mantiene compatibilidad con llamadas anteriores donde se enviaba un string.
+ *
+ * @param {string | { resolutionNote?: string }} resolutionData - Payload de resolución.
+ * @returns {string} Solución limpia.
+ */
+function getResolutionNoteFromPayload(resolutionData) {
+  if (typeof resolutionData === "string") {
+    return resolutionData.trim();
+  }
+
+  return String(resolutionData?.resolutionNote || "").trim();
+}
+
+/**
+ * Obtiene el ID de causa raíz desde el payload de resolución.
+ *
+ * @param {{ rootCauseId?: string | number } | string} resolutionData - Payload de resolución.
+ * @returns {number | null} ID numérico o null.
+ */
+function getRootCauseIdFromPayload(resolutionData) {
+  if (!resolutionData || typeof resolutionData === "string") {
+    return null;
+  }
+
+  const rootCauseId = Number(resolutionData.rootCauseId);
+
+  return Number.isFinite(rootCauseId) && rootCauseId > 0 ? rootCauseId : null;
 }
 
 /**
@@ -478,7 +559,19 @@ function mapReporteToIncident(reporte) {
     resolvedAt: reporte.fecha_resolucion || null,
     resolutionTime: reporte.tiempo_resolucion || null,
     resolutionNote: reporte.solucion || "",
-    rootCause: reporte.causa_raiz || null,
+    rootCause:
+      reporte.causa_raiz_nombre ||
+      reporte.causa_raiz?.nombre ||
+      reporte.causa_raiz?.name ||
+      reporte.root_cause_name ||
+      reporte.rootCause ||
+      reporte.causa_raiz ||
+      null,
+    rootCauseId:
+      reporte.causa_raiz?.id ||
+      reporte.causa_raiz?.pk ||
+      reporte.causa_raiz ||
+      null,
     history: reporte.historial || [],
     files: reporte.archivos || [],
     raw: reporte,
@@ -545,6 +638,21 @@ function mapTipoIncidenteToOption(type) {
     name: type.nombre || `Tipo ${type.id}`,
     description: type.descripcion || "",
     raw: type,
+  };
+}
+
+/**
+ * Adapta una causa raíz Django a una opción usable por el formulario.
+ *
+ * @param {Record<string, unknown>} rootCause - Causa raíz Django.
+ * @returns {{ id: string, name: string, description: string, raw: object }} Causa raíz normalizada.
+ */
+function mapRootCauseToOption(rootCause) {
+  return {
+    id: String(rootCause.id),
+    name: rootCause.nombre || rootCause.name || `Causa raíz ${rootCause.id}`,
+    description: rootCause.descripcion || rootCause.description || "",
+    raw: rootCause,
   };
 }
 
