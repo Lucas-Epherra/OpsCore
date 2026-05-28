@@ -8,18 +8,19 @@ import AuthSessionBadge from "@/components/auth/AuthSessionBadge";
 import LogoutButton from "@/components/auth/LogoutButton";
 import { useAuthSession } from "@/hooks/useAuthSession";
 import {
+  canCreateIncident,
+  canViewDashboard,
+  canViewIncidents,
   canViewReports,
   getRoleLabel,
-  normalizeRole,
 } from "@/lib/rolePermissions";
 
 const NAV_PERMISSIONS = {
-  ALL_AUTHENTICATED: "all_authenticated",
+  VIEW_DASHBOARD: "view_dashboard",
+  VIEW_INCIDENTS: "view_incidents",
   CREATE_INCIDENT: "create_incident",
   VIEW_REPORTS: "view_reports",
 };
-
-const CREATE_INCIDENT_ROUTE_ROLES = ["operador", "admin"];
 
 /**
  * Items de navegación disponibles en mobile/tablet.
@@ -31,13 +32,13 @@ const navItems = [
     label: "Dashboard",
     href: "/dashboard",
     description: "Resumen operativo",
-    permission: NAV_PERMISSIONS.ALL_AUTHENTICATED,
+    permission: NAV_PERMISSIONS.VIEW_DASHBOARD,
   },
   {
     label: "Incidentes",
     href: "/incidents",
     description: "Listado y seguimiento",
-    permission: NAV_PERMISSIONS.ALL_AUTHENTICATED,
+    permission: NAV_PERMISSIONS.VIEW_INCIDENTS,
   },
   {
     label: "Reportar incidente",
@@ -90,18 +91,6 @@ function isNavItemActive(pathname, href) {
 }
 
 /**
- * Determina si el usuario puede ver el acceso de creación.
- *
- * @param {{ role?: string } | null} user - Usuario autenticado.
- * @returns {boolean} True si puede ver el link.
- */
-function canViewCreateIncidentRoute(user) {
-  const role = normalizeRole(user?.role);
-
-  return CREATE_INCIDENT_ROUTE_ROLES.includes(role);
-}
-
-/**
  * Determina si un item debe mostrarse según el rol autenticado.
  *
  * @param {{ permission: string }} item - Item de navegación.
@@ -111,12 +100,16 @@ function canViewCreateIncidentRoute(user) {
 function canViewNavItem(item, user) {
   if (!user) return false;
 
-  if (item.permission === NAV_PERMISSIONS.ALL_AUTHENTICATED) {
-    return true;
+  if (item.permission === NAV_PERMISSIONS.VIEW_DASHBOARD) {
+    return canViewDashboard(user);
+  }
+
+  if (item.permission === NAV_PERMISSIONS.VIEW_INCIDENTS) {
+    return canViewIncidents(user);
   }
 
   if (item.permission === NAV_PERMISSIONS.CREATE_INCIDENT) {
-    return canViewCreateIncidentRoute(user);
+    return canCreateIncident(user);
   }
 
   if (item.permission === NAV_PERMISSIONS.VIEW_REPORTS) {

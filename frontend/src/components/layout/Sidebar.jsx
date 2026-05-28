@@ -8,18 +8,20 @@ import AuthSessionBadge from "@/components/auth/AuthSessionBadge";
 import LogoutButton from "@/components/auth/LogoutButton";
 import { useAuthSession } from "@/hooks/useAuthSession";
 import {
+  canCreateIncident,
+  canViewDashboard,
+  canViewIncidents,
   canViewReports,
   getRoleLabel,
-  normalizeRole,
 } from "@/lib/rolePermissions";
 
 const NAV_PERMISSIONS = {
-  ALL_AUTHENTICATED: "all_authenticated",
+  VIEW_DASHBOARD: "view_dashboard",
+  VIEW_INCIDENTS: "view_incidents",
   CREATE_INCIDENT: "create_incident",
   VIEW_REPORTS: "view_reports",
 };
 
-const CREATE_INCIDENT_ROUTE_ROLES = ["operador", "admin"];
 
 /**
  * Navegación principal del MVP.
@@ -33,14 +35,14 @@ const navItems = [
     href: "/dashboard",
     description: "Resumen operativo",
     tag: "Home",
-    permission: NAV_PERMISSIONS.ALL_AUTHENTICATED,
+    permission: NAV_PERMISSIONS.VIEW_DASHBOARD,
   },
   {
     label: "Incidentes",
     href: "/incidents",
     description: "Listado y seguimiento",
     tag: "Flow",
-    permission: NAV_PERMISSIONS.ALL_AUTHENTICATED,
+    permission: NAV_PERMISSIONS.VIEW_INCIDENTS,
   },
   {
     label: "Reportar incidente",
@@ -99,21 +101,6 @@ function isNavItemActive(pathname, href) {
   return normalizedPathname === href;
 }
 
-/**
- * Determina si el usuario puede ver el acceso a crear incidentes.
- *
- * Regla de navegación esperada:
- * - operador puede reportar.
- * - admin ve todo.
- *
- * @param {{ role?: string } | null} user - Usuario autenticado.
- * @returns {boolean} True si puede ver el link de creación.
- */
-function canViewCreateIncidentRoute(user) {
-  const role = normalizeRole(user?.role);
-
-  return CREATE_INCIDENT_ROUTE_ROLES.includes(role);
-}
 
 /**
  * Determina si un item de navegación debe mostrarse para el usuario actual.
@@ -125,12 +112,16 @@ function canViewCreateIncidentRoute(user) {
 function canViewNavItem(item, user) {
   if (!user) return false;
 
-  if (item.permission === NAV_PERMISSIONS.ALL_AUTHENTICATED) {
-    return true;
+  if (item.permission === NAV_PERMISSIONS.VIEW_DASHBOARD) {
+    return canViewDashboard(user);
+  }
+
+  if (item.permission === NAV_PERMISSIONS.VIEW_INCIDENTS) {
+    return canViewIncidents(user);
   }
 
   if (item.permission === NAV_PERMISSIONS.CREATE_INCIDENT) {
-    return canViewCreateIncidentRoute(user);
+    return canCreateIncident(user);
   }
 
   if (item.permission === NAV_PERMISSIONS.VIEW_REPORTS) {
@@ -139,7 +130,6 @@ function canViewNavItem(item, user) {
 
   return false;
 }
-
 /**
  * Sidebar principal de OpsCore.
  *

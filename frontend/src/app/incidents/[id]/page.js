@@ -1,3 +1,4 @@
+import RoleAccessGuard from "@/components/auth/RoleAccessGuard";
 import IncidentDetailClient from "@/components/incidents/IncidentDetailClient";
 
 /**
@@ -14,7 +15,13 @@ export default async function IncidentDetailPage({ params }) {
 
   return (
     <main className="app-page">
-      <IncidentDetailClient incidentId={id} />
+      <RoleAccessGuard
+        allowedRoles={["tecnico", "supervisor", "manager", "admin"]}
+        title="No podés ver este incidente"
+        description="El detalle de incidentes está disponible para técnicos, supervisores y managers."
+      >
+        <IncidentDetailClient incidentId={id} />
+      </RoleAccessGuard>
     </main>
   );
 }

@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { loginUser } from "@/lib/authApi";
 import { saveAuthSession } from "@/lib/authStorage";
+import { getDefaultRouteByRole } from "@/lib/rolePermissions";
 
 const initialFormState = {
   email: "",
@@ -114,7 +115,7 @@ export default function LoginForm() {
 
       saveAuthSession(authSession);
 
-      router.push("/dashboard");
+      router.push(getDefaultRouteByRole(authSession?.user));
       router.refresh();
     } catch (error) {
       setErrorMessage(
@@ -214,7 +215,6 @@ export default function LoginForm() {
 
           Mantener sesión iniciada
         </label>
-
       </div>
 
       {errorMessage ? (

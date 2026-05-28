@@ -13,6 +13,7 @@ import {
   getResolutionDurationMs,
   isResolvedIncident,
 } from "@/lib/incidentWorkflow";
+import { filterIncidentsByRole, getRoleLabel } from "@/lib/rolePermissions";
 
 /**
  * Determina si un incidente cerrado necesita consultar su detalle para obtener
@@ -84,6 +85,10 @@ export default function DashboardClient({ initialIncidents }) {
 
   const currentUser = authSession?.user || null;
 
+  const visibleIncidents = useMemo(() => {
+    return filterIncidentsByRole(displayedIncidents, currentUser);
+  }, [displayedIncidents, currentUser]);
+
   /**
    * Sincroniza los incidentes visibles mediante la capa de API del frontend.
    *
@@ -132,20 +137,21 @@ export default function DashboardClient({ initialIncidents }) {
   }, [syncIncidentState]);
 
   /**
-   * Calcula las métricas principales del dashboard.
+   * Calcula las métricas principales del dashboard según incidentes visibles
+   * para el rol actual.
    */
   const metrics = useMemo(() => {
-    const totalIncidents = displayedIncidents.length;
+    const totalIncidents = visibleIncidents.length;
 
-    const openIncidents = displayedIncidents.filter(
+    const openIncidents = visibleIncidents.filter(
       (incident) => incident.status === INCIDENT_STATUS.OPEN,
     ).length;
 
-    const inProgressIncidents = displayedIncidents.filter(
+    const inProgressIncidents = visibleIncidents.filter(
       (incident) => incident.status === INCIDENT_STATUS.IN_PROGRESS,
     ).length;
 
-    const closedIncidents = displayedIncidents.filter(
+    const closedIncidents = visibleIncidents.filter(
       (incident) => incident.status === INCIDENT_STATUS.CLOSED,
     ).length;
 
@@ -155,20 +161,20 @@ export default function DashboardClient({ initialIncidents }) {
       inProgressIncidents,
       closedIncidents,
     };
-  }, [displayedIncidents]);
+  }, [visibleIncidents]);
 
   /**
-   * Muestra los incidentes más recientes según fecha de creación.
+   * Muestra los incidentes visibles más recientes según fecha de creación.
    */
   const latestIncidents = useMemo(() => {
-    return [...displayedIncidents]
+    return [...visibleIncidents]
       .sort(
         (a, b) => getSafeTimestamp(b.createdAt) - getSafeTimestamp(a.createdAt),
       )
       .slice(0, 2);
-  }, [displayedIncidents]);
+  }, [visibleIncidents]);
 
-  if (isLoading) {
+  if (authSession.isLoading || isLoading) {
     return (
       <AsyncState
         eyebrow="Dashboard"
@@ -199,13 +205,24 @@ export default function DashboardClient({ initialIncidents }) {
     );
   }
 
+  if (!currentUser) {
+    return (
+      <AsyncState
+        eyebrow="Sesión requerida"
+        title="Iniciá sesión para ver el dashboard"
+        description="No se encontró una sesión activa para calcular métricas por rol."
+        variant="empty"
+      />
+    );
+  }
+
   return (
     <>
       <section className="mt-8 grid gap-4 md:grid-cols-4">
         <MetricCard
           label="Total"
           value={metrics.totalIncidents}
-          helper="Incidentes cargados"
+          helper={`Incidentes visibles para ${getRoleLabel(currentUser?.role)}`}
           tone="neutral"
         />
 
@@ -232,13 +249,13 @@ export default function DashboardClient({ initialIncidents }) {
       </section>
 
       <WorkflowAlerts
-        incidents={displayedIncidents}
+        incidents={visibleIncidents}
         user={currentUser}
         className="mt-8"
       />
 
       <WeeklyManagerSummary
-        incidents={displayedIncidents}
+        incidents={visibleIncidents}
         user={currentUser}
         className="mt-8"
       />
@@ -257,8 +274,8 @@ export default function DashboardClient({ initialIncidents }) {
             ) : (
               <AsyncState
                 eyebrow="Sin actividad reciente"
-                title="Todavía no hay incidentes recientes"
-                description="Cuando se registren nuevos incidentes, aparecerán en este resumen operativo."
+                title="No hay incidentes visibles para tu rol"
+                description="Cuando existan incidentes disponibles para tu usuario, aparecerán en este resumen operativo."
                 variant="empty"
               />
             )}
@@ -273,9 +290,9 @@ export default function DashboardClient({ initialIncidents }) {
           </h2>
 
           <p className="mt-3 text-sm leading-6 text-(--text-muted)">
-            El dashboard ya consume la capa de datos centralizada. Si hay sesión
-            autenticada, los reportes se consultan desde Django; si no, se
-            conserva una lectura de respaldo para desarrollo.
+            El dashboard consume la capa de datos centralizada y aplica una
+            defensa visual por rol. La autorización real debe mantenerse también
+            desde backend.
           </p>
 
           <div className="mt-5 grid gap-3 text-sm text-(--text-secondary)">
@@ -284,6 +301,7 @@ export default function DashboardClient({ initialIncidents }) {
             <p>• Alertas internas MVP por rol</p>
             <p>• Tiempo de resolución calculado desde fechas disponibles</p>
             <p>• Resumen semanal para manager</p>
+            <p>• Visibilidad frontend ajustada por rol</p>
           </div>
         </aside>
       </section>
