@@ -3,23 +3,94 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import IncidentCard from "@/components/incidents/IncidentCard";
-import { getIncidents } from "@/lib/api";
-import { INCIDENT_STATUS } from "@/constants/incidentStatus";
+import WorkflowAlerts from "@/components/notifications/WorkflowAlerts";
+import WeeklyManagerSummary from "@/components/reports/WeeklyManagerSummary";
 import AsyncState from "@/components/ui/AsyncState";
+import { INCIDENT_STATUS } from "@/constants/incidentStatus";
+import { useAuthSession } from "@/hooks/useAuthSession";
+import { getIncidentById, getIncidents } from "@/lib/api";
+import {
+  getResolutionDurationMs,
+  isResolvedIncident,
+} from "@/lib/incidentWorkflow";
+
+/**
+ * Determina si un incidente cerrado necesita consultar su detalle para obtener
+ * fecha/tiempo de resolución.
+ *
+ * El listado `/reportes/` puede venir sin `fecha_resolucion` o
+ * `tiempo_resolucion`, mientras que el detalle `/reportes/:id/` sí los incluye.
+ *
+ * @param {Record<string, unknown>} incident - Incidente normalizado.
+ * @returns {boolean} True si conviene enriquecerlo con detalle.
+ */
+function shouldFetchIncidentDetailForResolution(incident) {
+  return Boolean(
+    incident?.id &&
+      isResolvedIncident(incident) &&
+      getResolutionDurationMs(incident) === null,
+  );
+}
+
+/**
+ * Enriquece incidentes cerrados con su detalle cuando el listado no trae datos
+ * suficientes para calcular el tiempo de resolución.
+ *
+ * Si una consulta individual falla, conserva el incidente original para no
+ * romper el dashboard completo.
+ *
+ * @param {Record<string, unknown>[]} incidents - Incidentes del listado.
+ * @returns {Promise<Record<string, unknown>[]>} Incidentes enriquecidos.
+ */
+async function enrichResolvedIncidentsWithDetails(incidents) {
+  if (!Array.isArray(incidents) || incidents.length === 0) {
+    return [];
+  }
+
+  const enrichedIncidents = await Promise.all(
+    incidents.map(async (incident) => {
+      if (!shouldFetchIncidentDetailForResolution(incident)) {
+        return incident;
+      }
+
+      try {
+        const detailedIncident = await getIncidentById(incident.id);
+
+        return detailedIncident || incident;
+      } catch {
+        return incident;
+      }
+    }),
+  );
+
+  return enrichedIncidents;
+}
 
 /**
  * Sincroniza incidentes reales desde la capa de API.
  *
  * La API usa cookies HttpOnly para autenticar la sesión contra Django.
+ *
+ * @param {{ initialIncidents: Record<string, unknown>[] }} props - Props del componente.
+ * @returns {JSX.Element} Dashboard operativo.
  */
 export default function DashboardClient({ initialIncidents }) {
+  const authSession = useAuthSession();
+
   const [displayedIncidents, setDisplayedIncidents] =
     useState(initialIncidents);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
+  const currentUser = authSession?.user || null;
+
   /**
    * Sincroniza los incidentes visibles mediante la capa de API del frontend.
+   *
+   * También completa datos de resolución para incidentes cerrados cuando el
+   * listado viene incompleto.
+   *
+   * @returns {Promise<void>}
    */
   const syncIncidentState = useCallback(async () => {
     setIsLoading(true);
@@ -27,8 +98,10 @@ export default function DashboardClient({ initialIncidents }) {
 
     try {
       const incidents = await getIncidents();
+      const enrichedIncidents =
+        await enrichResolvedIncidentsWithDetails(incidents);
 
-      setDisplayedIncidents(incidents);
+      setDisplayedIncidents(enrichedIncidents);
     } catch (error) {
       setErrorMessage(
         error?.message || "No se pudieron cargar las métricas del dashboard.",
@@ -158,6 +231,18 @@ export default function DashboardClient({ initialIncidents }) {
         />
       </section>
 
+      <WorkflowAlerts
+        incidents={displayedIncidents}
+        user={currentUser}
+        className="mt-8"
+      />
+
+      <WeeklyManagerSummary
+        incidents={displayedIncidents}
+        user={currentUser}
+        className="mt-8"
+      />
+
       <section className="mt-8 grid gap-6 lg:grid-cols-[1.4fr_0.8fr]">
         <div>
           <h2 className="text-xl font-bold text-(--text-primary)">
@@ -196,8 +281,9 @@ export default function DashboardClient({ initialIncidents }) {
           <div className="mt-5 grid gap-3 text-sm text-(--text-secondary)">
             <p>• Login real conectado</p>
             <p>• Lectura de reportes vía API</p>
-            <p>• Métricas calculadas desde datos sincronizados</p>
-            <p>• Creación, asignación y resolución de incidentes activas</p>
+            <p>• Alertas internas MVP por rol</p>
+            <p>• Tiempo de resolución calculado desde fechas disponibles</p>
+            <p>• Resumen semanal para manager</p>
           </div>
         </aside>
       </section>
@@ -210,6 +296,14 @@ export default function DashboardClient({ initialIncidents }) {
  *
  * Evitamos depender de colores hardcodeados de Tailwind para mantener
  * la paleta centralizada en globals.css.
+ *
+ * @param {{
+ *   label: string,
+ *   value: number,
+ *   helper: string,
+ *   tone?: "neutral" | "critical" | "progress" | "resolved"
+ * }} props - Props del componente.
+ * @returns {JSX.Element} Card de métrica.
  */
 function MetricCard({ label, value, helper, tone = "neutral" }) {
   const toneStyles = {
@@ -242,6 +336,9 @@ function MetricCard({ label, value, helper, tone = "neutral" }) {
 
 /**
  * Convierte una fecha a timestamp seguro para ordenar incidentes.
+ *
+ * @param {unknown} dateValue - Fecha cruda.
+ * @returns {number} Timestamp válido o 0.
  */
 function getSafeTimestamp(dateValue) {
   const date = new Date(dateValue);
