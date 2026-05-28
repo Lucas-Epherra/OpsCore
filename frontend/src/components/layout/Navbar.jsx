@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 import MobileNavigation from "@/components/layout/MobileNavigation";
+import NavbarActions from "@/components/layout/NavbarActions";
 
 /**
  * Barra superior principal de OpsCore.
@@ -32,18 +33,7 @@ export default function Navbar() {
           </span>
         </Link>
 
-        <div className="hidden items-center gap-3 lg:flex">
-          <span className="rounded-xs border border-[rgba(65,90,119,0.28)] bg-[rgba(65,90,119,0.1)] px-3 py-1 text-xs font-bold text-[#263d5c]">
-            Demo MVP
-          </span>
-
-          <Link
-            href="/incidents/new"
-            className="inline-flex min-h-10 items-center justify-center rounded-xl bg-orange-500 px-5 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-orange-600 focus:outline-none focus:ring-4 focus:ring-orange-200"
-          >
-            Nuevo incidente
-          </Link>
-        </div>
+        <NavbarActions />
 
         <MobileNavigation />
       </div>

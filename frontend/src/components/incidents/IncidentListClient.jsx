@@ -3,8 +3,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import IncidentCard from "@/components/incidents/IncidentCard";
-import { getIncidents } from "@/lib/api";
+import WorkflowAlerts from "@/components/notifications/WorkflowAlerts";
 import AsyncState from "@/components/ui/AsyncState";
+import { useAuthSession } from "@/hooks/useAuthSession";
+import { getIncidentById, getIncidents } from "@/lib/api";
+import {
+  filterIncidentsByRole,
+  getRoleLabel,
+  normalizeRole,
+} from "@/lib/rolePermissions";
 
 const ALL_FILTER_VALUE = "all";
 
@@ -57,16 +64,52 @@ const initialFilters = {
 };
 
 /**
+ * Completa datos de asignación consultando el detalle cuando el usuario es técnico.
+ *
+ * El listado puede traer solo `asignado_a_nombre`, que no alcanza para filtrar
+ * de forma segura por usuario. El detalle sí suele traer `asignado_a`.
+ *
+ * @param {Record<string, unknown>[]} incidents - Incidentes del listado.
+ * @param {Record<string, unknown> | null | undefined} user - Usuario actual.
+ * @returns {Promise<Record<string, unknown>[]>} Incidentes enriquecidos.
+ */
+async function enrichIncidentsForTechnicianVisibility(incidents, user) {
+  if (normalizeRole(user?.role) !== "tecnico") {
+    return incidents;
+  }
+
+  return Promise.all(
+    incidents.map(async (incident) => {
+      if (incident?.assignedToId) {
+        return incident;
+      }
+
+      try {
+        const detailedIncident = await getIncidentById(incident.id);
+
+        return detailedIncident || incident;
+      } catch {
+        return incident;
+      }
+    }),
+  );
+}
+
+/**
  * Sincroniza incidentes reales desde Django.
  *
- * La lectura autenticada se ejecuta desde cliente para enviar cookies HttpOnly.
- * También expone filtros client-side por estado, área y prioridad para cubrir
- * la US-12 sin depender de nuevos endpoints backend.
+ * Aplica defensa visual por rol:
+ * - Técnico: solo incidentes asignados a él por ID/email.
+ * - Supervisor/Manager/Admin: incidentes visibles globales.
+ *
+ * Nota: la seguridad real también debe vivir en backend.
  *
  * @param {{ initialIncidents: Array }} props - Incidentes iniciales.
  * @returns {JSX.Element} Listado filtrable de incidentes.
  */
 export default function IncidentListClient({ initialIncidents }) {
+  const authSession = useAuthSession();
+
   const [incidents, setIncidents] = useState(() => {
     return sortIncidentsByNewest(initialIncidents);
   });
@@ -74,10 +117,16 @@ export default function IncidentListClient({ initialIncidents }) {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
+  const currentUser = authSession?.user || null;
+
+  const visibleIncidents = useMemo(() => {
+    return sortIncidentsByNewest(filterIncidentsByRole(incidents, currentUser));
+  }, [incidents, currentUser]);
+
   const areaOptions = useMemo(() => {
     const uniqueAreas = Array.from(
       new Set(
-        incidents
+        visibleIncidents
           .map((incident) => incident.area)
           .filter((area) => Boolean(area) && area !== "Sin área"),
       ),
@@ -93,10 +142,10 @@ export default function IncidentListClient({ initialIncidents }) {
         label: area,
       })),
     ];
-  }, [incidents]);
+  }, [visibleIncidents]);
 
   const filteredIncidents = useMemo(() => {
-    return incidents.filter((incident) => {
+    return visibleIncidents.filter((incident) => {
       const matchesStatus =
         filters.status === ALL_FILTER_VALUE ||
         incident.status === filters.status;
@@ -110,7 +159,7 @@ export default function IncidentListClient({ initialIncidents }) {
 
       return matchesStatus && matchesArea && matchesPriority;
     });
-  }, [filters, incidents]);
+  }, [filters, visibleIncidents]);
 
   const hasActiveFilters =
     filters.status !== ALL_FILTER_VALUE ||
@@ -123,13 +172,21 @@ export default function IncidentListClient({ initialIncidents }) {
    * @returns {Promise<void>}
    */
   const syncIncidents = useCallback(async () => {
+    if (!currentUser) {
+      return;
+    }
+
     setIsLoading(true);
     setErrorMessage("");
 
     try {
       const loadedIncidents = await getIncidents();
+      const enrichedIncidents = await enrichIncidentsForTechnicianVisibility(
+        loadedIncidents,
+        currentUser,
+      );
 
-      setIncidents(sortIncidentsByNewest(loadedIncidents));
+      setIncidents(sortIncidentsByNewest(enrichedIncidents));
     } catch (error) {
       setErrorMessage(
         error?.message || "No se pudieron cargar los incidentes.",
@@ -137,21 +194,27 @@ export default function IncidentListClient({ initialIncidents }) {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [currentUser]);
 
   useEffect(() => {
+    if (authSession.isLoading) {
+      return;
+    }
+
     syncIncidents();
 
     window.addEventListener("opscore-incident-updated", syncIncidents);
+    window.addEventListener("opscore-auth-updated", syncIncidents);
     window.addEventListener("storage", syncIncidents);
     window.addEventListener("focus", syncIncidents);
 
     return () => {
       window.removeEventListener("opscore-incident-updated", syncIncidents);
+      window.removeEventListener("opscore-auth-updated", syncIncidents);
       window.removeEventListener("storage", syncIncidents);
       window.removeEventListener("focus", syncIncidents);
     };
-  }, [syncIncidents]);
+  }, [authSession.isLoading, syncIncidents]);
 
   /**
    * Actualiza un filtro del listado.
@@ -177,7 +240,7 @@ export default function IncidentListClient({ initialIncidents }) {
     setFilters(initialFilters);
   }
 
-  if (isLoading) {
+  if (authSession.isLoading || isLoading) {
     return (
       <AsyncState
         eyebrow="Incidentes"
@@ -208,12 +271,25 @@ export default function IncidentListClient({ initialIncidents }) {
     );
   }
 
-  if (incidents.length === 0) {
+  if (!currentUser) {
     return (
       <AsyncState
-        eyebrow="Sin incidentes"
-        title="Todavía no hay incidentes cargados"
-        description="Cuando un operador registre un incidente, aparecerá en este listado para su seguimiento."
+        eyebrow="Sesión requerida"
+        title="Iniciá sesión para ver incidentes"
+        description="No se encontró una sesión activa para filtrar los incidentes por rol."
+        variant="empty"
+      />
+    );
+  }
+
+  if (visibleIncidents.length === 0) {
+    return (
+      <AsyncState
+        eyebrow="Sin incidentes visibles"
+        title="No hay incidentes disponibles para tu rol"
+        description={`Tu rol actual (${getRoleLabel(
+          currentUser?.role,
+        )}) no tiene incidentes visibles en este momento.`}
         variant="empty"
       />
     );
@@ -221,6 +297,8 @@ export default function IncidentListClient({ initialIncidents }) {
 
   return (
     <section className="mt-8 space-y-5" aria-label="Listado de incidentes">
+      <WorkflowAlerts incidents={visibleIncidents} user={currentUser} />
+
       <div className="rounded-2xl border border-(--border-muted) bg-(--surface) p-4 shadow-sm">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
           <div>
@@ -276,7 +354,8 @@ export default function IncidentListClient({ initialIncidents }) {
         </div>
 
         <p className="mt-4 text-sm font-medium text-(--text-muted)">
-          Mostrando {filteredIncidents.length} de {incidents.length} incidentes.
+          Mostrando {filteredIncidents.length} de {visibleIncidents.length}{" "}
+          incidentes visibles para tu rol.
         </p>
       </div>
 
