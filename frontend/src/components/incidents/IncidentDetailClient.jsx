@@ -163,6 +163,11 @@ export default function IncidentDetailClient({ incidentId }) {
           <DetailItem label="Reportado por" value={incident.reportedBy} />
           <DetailItem label="Responsable actual" value={incident.assignedTo} />
 
+          <DetailItem
+            label="Causa raíz"
+            value={incident.rootCause || "Sin causa raíz registrada"}
+          />
+
           {incident.shift ? (
             <DetailItem label="Turno" value={incident.shift} />
           ) : null}
@@ -203,6 +208,14 @@ export default function IncidentDetailClient({ incidentId }) {
             <p className="mt-2 text-sm leading-6 text-(--text-secondary)">
               {incident.resolutionNote ||
                 "Incidente cerrado. La nota de resolución no está disponible."}
+            </p>
+
+            <p className="mt-4 text-xs font-bold uppercase tracking-[0.16em] text-(--text-muted)">
+              Causa raíz
+            </p>
+
+            <p className="mt-1 font-bold text-(--text-primary)">
+              {incident.rootCause || "Sin causa raíz registrada"}
             </p>
           </div>
         ) : null}
