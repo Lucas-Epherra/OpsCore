@@ -6,6 +6,8 @@ import { resolveIncident } from "@/lib/api";
 import { INCIDENT_STATUS } from "@/constants/incidentStatus";
 import { formatDate } from "@/utils/formatDate";
 
+const SOLUTION_MAX_LENGTH = 500;
+
 /**
  * Formulario para cerrar un incidente.
  *
@@ -48,7 +50,19 @@ export default function CloseIncidentForm({
 
     const cleanResolutionNote = resolutionNote.trim();
 
-    if (!cleanResolutionNote) return;
+    if (!cleanResolutionNote) {
+      setErrorMessage("La solución aplicada es obligatoria.");
+      setSuccessMessage("");
+      return;
+    }
+
+    if (cleanResolutionNote.length > SOLUTION_MAX_LENGTH) {
+      setErrorMessage(
+        `La solución no puede superar los ${SOLUTION_MAX_LENGTH} caracteres.`,
+      );
+      setSuccessMessage("");
+      return;
+    }
 
     setIsSubmitting(true);
     setErrorMessage("");
@@ -66,7 +80,7 @@ export default function CloseIncidentForm({
         updatedIncident.resolutionNote || cleanResolutionNote,
       );
       setResolutionNote("");
-      setSuccessMessage("Reporte cerrado correctamente.");
+      setSuccessMessage(`Incidente #${incidentId} cerrado correctamente.`);
 
       window.dispatchEvent(
         new CustomEvent("opscore-incident-updated", {
@@ -84,7 +98,10 @@ export default function CloseIncidentForm({
 
   const isClosed = status === INCIDENT_STATUS.CLOSED;
   const canClose = status === INCIDENT_STATUS.IN_PROGRESS;
-  const isSubmitDisabled = !canClose || !resolutionNote.trim() || isSubmitting;
+  const solutionLength = resolutionNote.length;
+  const isSolutionTooLong = solutionLength > SOLUTION_MAX_LENGTH;
+  const isSubmitDisabled =
+    !canClose || !resolutionNote.trim() || isSolutionTooLong || isSubmitting;
 
   return (
     <section className="panel p-6 md:p-8">
@@ -143,6 +160,7 @@ export default function CloseIncidentForm({
             <textarea
               id="resolutionNote"
               rows="5"
+              maxLength={SOLUTION_MAX_LENGTH}
               value={resolutionNote}
               onChange={(event) => {
                 setResolutionNote(event.target.value);
@@ -152,7 +170,28 @@ export default function CloseIncidentForm({
               placeholder="Ej: Se reemplazó el sensor defectuoso, se verificó la cinta y se liberó la línea."
               className="form-control"
               disabled={!canClose || isSubmitting}
+              aria-invalid={isSolutionTooLong}
+              aria-describedby="resolutionNote-counter"
             />
+
+            <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+              <p
+                id="resolutionNote-counter"
+                className={`text-sm font-medium ${
+                  isSolutionTooLong
+                    ? "text-(--status-critical)"
+                    : "text-(--text-muted)"
+                }`}
+              >
+                {solutionLength} / {SOLUTION_MAX_LENGTH} caracteres
+              </p>
+
+              {isSolutionTooLong ? (
+                <p className="text-sm font-medium text-(--status-critical)">
+                  La solución no puede superar los {SOLUTION_MAX_LENGTH} caracteres.
+                </p>
+              ) : null}
+            </div>
           </div>
 
           {errorMessage ? (

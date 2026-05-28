@@ -6,6 +6,8 @@ const CONNECTION_ERROR_MESSAGE =
 const AUTH_ERROR_MESSAGE =
   "Las credenciales de autenticación no se proveyeron. Iniciá sesión nuevamente para continuar.";
 
+const SOLUTION_MAX_LENGTH = 500;
+
 const AREA_ID_BY_LABEL = {
   Producción: 5,
   Mantenimiento: 6,
@@ -348,6 +350,12 @@ export async function resolveIncident(incidentId, resolutionNote) {
 
   if (!cleanResolutionNote) {
     throw new Error("La solución aplicada es obligatoria.");
+  }
+
+  if (cleanResolutionNote.length > SOLUTION_MAX_LENGTH) {
+    throw new Error(
+      `La solución no puede superar los ${SOLUTION_MAX_LENGTH} caracteres.`,
+    );
   }
 
   try {

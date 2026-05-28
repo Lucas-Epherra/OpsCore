@@ -44,6 +44,8 @@ const TECHNICIAN_ROLES = [
   "technician",
 ];
 
+const SUPERVISOR_RESOLVED_NOTIFICATION_DAYS = 7;
+
 /**
  * Normaliza texto para comparar valores del backend sin depender de tildes,
  * mayúsculas o espacios.
@@ -570,6 +572,26 @@ export function isAssignedToCurrentUser(incident, user) {
 }
 
 /**
+ * Determina si un incidente resuelto debe generar alerta para supervisor.
+ *
+ * La ventana evita inundar la UI con incidentes cerrados históricos.
+ *
+ * @param {Record<string, unknown>} incident - Incidente.
+ * @param {Date} now - Fecha de referencia.
+ * @returns {boolean} True si fue resuelto recientemente.
+ */
+export function isRecentlyResolvedIncident(incident, now = new Date()) {
+  return (
+    isResolvedIncident(incident) &&
+    isWithinLastDays(
+      getIncidentResolvedDate(incident),
+      SUPERVISOR_RESOLVED_NOTIFICATION_DAYS,
+      now,
+    )
+  );
+}
+
+/**
  * Construye alertas internas MVP a partir del estado actual de incidentes.
  *
  * No es realtime, push ni email. Es una capa visual para cubrir el flujo MVP.
@@ -598,6 +620,21 @@ export function getWorkflowNotifications(incidents, user) {
         href: id ? `/incidents/${id}` : "/incidents",
       });
     });
+
+    incidents
+      .filter((incident) => isRecentlyResolvedIncident(incident))
+      .forEach((incident) => {
+        const id = getIncidentId(incident);
+        const notificationKey = id || normalizeText(getIncidentTitle(incident));
+
+        notifications.push({
+          id: `supervisor-resolved-${notificationKey}`,
+          type: "supervisor-resolved-alert",
+          title: "Incidente resuelto",
+          description: `${getIncidentTitle(incident)} fue cerrado por el técnico y ya está disponible para revisión.`,
+          href: id ? `/incidents/${id}` : "/incidents",
+        });
+      });
   }
 
   if (isTechnicianUser(user)) {
@@ -621,7 +658,9 @@ export function getWorkflowNotifications(incidents, user) {
       });
   }
 
-  return notifications;
+  return notifications.sort((firstNotification, secondNotification) => {
+    return firstNotification.type.localeCompare(secondNotification.type);
+  });
 }
 
 /**
