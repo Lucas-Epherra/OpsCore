@@ -5,22 +5,27 @@ import { useCallback, useEffect, useState } from "react";
 
 import AssignTechnicianForm from "@/components/incidents/AssignTechnicianForm";
 import CloseIncidentForm from "@/components/incidents/CloseIncidentForm";
+import ResolutionTimeBadge from "@/components/incidents/ResolutionTimeBadge";
 import StatusBadge from "@/components/incidents/StatusBadge";
+import AsyncState from "@/components/ui/AsyncState";
 import { useAuthSession } from "@/hooks/useAuthSession";
 import { getIncidentById } from "@/lib/api";
+import { isResolvedIncident } from "@/lib/incidentWorkflow";
 import {
   canAssignIncident,
   canResolveIncident,
   getRoleLabel,
 } from "@/lib/rolePermissions";
 import { formatDate } from "@/utils/formatDate";
-import AsyncState from "@/components/ui/AsyncState";
 
 /**
  * Detalle cliente de un incidente.
  *
  * Lee el detalle desde `lib/api.js`, mantiene la UI desacoplada del origen
  * de datos real y aplica permisos visuales según el rol autenticado.
+ *
+ * @param {{ incidentId: string }} props - Props del componente.
+ * @returns {JSX.Element} Detalle del incidente.
  */
 export default function IncidentDetailClient({ incidentId }) {
   const session = useAuthSession();
@@ -128,7 +133,7 @@ export default function IncidentDetailClient({ incidentId }) {
   const userCanAssign = canAssignIncident(currentUser);
   const userCanResolve = canResolveIncident(currentUser, incident);
   const currentRoleLabel = getRoleLabel(currentUser?.role);
-  const isClosedIncident = incident.status === "Cerrado";
+  const isClosedIncident = isResolvedIncident(incident);
 
   return (
     <section className="page-container space-y-8">
@@ -180,6 +185,8 @@ export default function IncidentDetailClient({ incidentId }) {
             }
           />
         </div>
+
+        <ResolutionTimeBadge incident={incident} className="mt-6" />
 
         {isClosedIncident ? (
           <div className="mt-8 rounded-md border border-[rgba(45,106,79,0.28)] bg-[rgba(45,106,79,0.08)] p-5">
@@ -234,6 +241,9 @@ export default function IncidentDetailClient({ incidentId }) {
 
 /**
  * Componente auxiliar para mostrar pares label/value.
+ *
+ * @param {{ label: string, value: unknown }} props - Props del componente.
+ * @returns {JSX.Element} Item de detalle.
  */
 function DetailItem({ label, value }) {
   return (
@@ -251,6 +261,9 @@ function DetailItem({ label, value }) {
 
 /**
  * Aviso visual para acciones bloqueadas por estado del incidente.
+ *
+ * @param {{ title: string, message: string }} props - Props del componente.
+ * @returns {JSX.Element} Aviso de bloqueo.
  */
 function BlockedActionNotice({ title, message }) {
   return (
@@ -266,6 +279,9 @@ function BlockedActionNotice({ title, message }) {
 
 /**
  * Aviso visual para acciones bloqueadas por rol.
+ *
+ * @param {{ title: string, message: string }} props - Props del componente.
+ * @returns {JSX.Element} Aviso de permisos.
  */
 function PermissionNotice({ title, message }) {
   return (
