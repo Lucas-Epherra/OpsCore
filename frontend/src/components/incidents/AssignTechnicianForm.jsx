@@ -2,8 +2,21 @@
 
 import { useEffect, useState } from "react";
 
-import { assignTechnicianToIncident, getAssignableUsers } from "@/lib/api";
 import { INCIDENT_STATUS } from "@/constants/incidentStatus";
+import { assignTechnicianToIncident, getAssignableUsers } from "@/lib/api";
+
+const CLOSED_STATUS_LABEL = "Cerrado";
+
+/**
+ * Determina si el incidente está cerrado y no debe aceptar nuevas asignaciones.
+ *
+ * @param {string} status - Estado normalizado del incidente.
+ * @returns {boolean} True si el incidente está cerrado.
+ */
+function isClosedIncidentStatus(status) {
+  return status === CLOSED_STATUS_LABEL || status === INCIDENT_STATUS.CLOSED;
+}
+
 /**
  * Formulario para asignar un técnico responsable a un incidente.
  *
@@ -27,18 +40,28 @@ export default function AssignTechnicianForm({
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
+  const isClosedIncident = isClosedIncidentStatus(status);
+
   /**
    * Sincroniza props externas cuando cambia el incidente renderizado.
    */
   useEffect(() => {
     setAssignedTo(currentAssignedTo);
     setStatus(currentStatus);
+    setSelectedTechnicianId("");
+    setErrorMessage("");
+    setSuccessMessage("");
   }, [currentAssignedTo, currentStatus]);
 
   /**
    * Carga usuarios asignables desde Django y filtra técnicos activos desde api.js.
    */
   useEffect(() => {
+    if (isClosedIncident) {
+      setTechnicians([]);
+      return;
+    }
+
     async function loadTechnicians() {
       setIsLoadingTechnicians(true);
       setErrorMessage("");
@@ -58,13 +81,21 @@ export default function AssignTechnicianForm({
     }
 
     loadTechnicians();
-  }, []);
+  }, [isClosedIncident]);
 
   /**
    * Asigna el técnico seleccionado mediante API real.
    */
   async function handleSubmit(event) {
     event.preventDefault();
+
+    if (isClosedIncident) {
+      setErrorMessage(
+        "No es posible asignar técnicos a un incidente cerrado.",
+      );
+      setSuccessMessage("");
+      return;
+    }
 
     if (!selectedTechnicianId) return;
 
@@ -97,7 +128,34 @@ export default function AssignTechnicianForm({
   }
 
   const isSubmitDisabled =
-    !selectedTechnicianId || isSubmitting || isLoadingTechnicians;
+    isClosedIncident ||
+    !selectedTechnicianId ||
+    isSubmitting ||
+    isLoadingTechnicians;
+
+  if (isClosedIncident) {
+    return (
+      <section className="panel p-6 md:p-8">
+        <div>
+          <p className="page-eyebrow">Gestión del incidente</p>
+
+          <h2 className="text-2xl font-bold tracking-tight text-(--text-primary)">
+            Asignación bloqueada
+          </h2>
+
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-(--text-muted)">
+            Este incidente ya está cerrado. No se pueden asignar técnicos a un
+            incidente cerrado.
+          </p>
+        </div>
+
+        <div className="mt-6 grid gap-4 rounded-md border border-(--border-muted) bg-(--surface-soft) p-5 md:grid-cols-2">
+          <InfoBlock label="Responsable actual" value={assignedTo} />
+          <InfoBlock label="Estado" value={status} />
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="panel p-6 md:p-8">
@@ -170,7 +228,7 @@ export default function AssignTechnicianForm({
 
         {successMessage ? (
           <div
-            className="rounded-mdrgba(45,106,79,0.28)] bg-[rgba(45,106,79,0.08)] px-4 py-3 text-sm font-bold text-(--status-resolved)"
+            className="rounded-md border border-[rgba(45,106,79,0.28)] bg-[rgba(45,106,79,0.08)] px-4 py-3 text-sm font-bold text-(--status-resolved)"
             role="status"
           >
             {successMessage}

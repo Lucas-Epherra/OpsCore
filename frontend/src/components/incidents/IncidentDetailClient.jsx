@@ -31,6 +31,8 @@ export default function IncidentDetailClient({ incidentId }) {
 
   /**
    * Busca el incidente por ID mediante la capa de API del frontend.
+   *
+   * @returns {Promise<void>}
    */
   const syncIncidentState = useCallback(async () => {
     setErrorMessage("");
@@ -68,64 +70,65 @@ export default function IncidentDetailClient({ incidentId }) {
     };
   }, [syncIncidentState]);
 
- if (!hasLoaded) {
-  return (
-    <AsyncState
-      eyebrow="Detalle"
-      title="Cargando incidente"
-      description="Estamos obteniendo el detalle del reporte seleccionado."
-      variant="loading"
-      isBusy
-    />
-  );
-}
-
-if (errorMessage) {
-  return (
-    <div className="space-y-6">
-      <Link href="/incidents" className="btn-secondary w-fit">
-        ← Volver a incidentes
-      </Link>
-
+  if (!hasLoaded) {
+    return (
       <AsyncState
-        eyebrow="Error de carga"
-        title="No se pudo cargar el incidente"
-        description={errorMessage}
-        variant="error"
-      >
-        <button
-          type="button"
-          className="btn-secondary w-fit"
-          onClick={syncIncidentState}
-        >
-          Reintentar
-        </button>
-      </AsyncState>
-    </div>
-  );
-}
-
-if (!incident) {
-  return (
-    <div className="space-y-6">
-      <Link href="/incidents" className="btn-secondary w-fit">
-        ← Volver a incidentes
-      </Link>
-
-      <AsyncState
-        eyebrow="Incidente no encontrado"
-        title="No encontramos el incidente solicitado"
-        description="Puede que el reporte no exista, haya sido eliminado o no esté disponible para tu usuario actual."
-        variant="empty"
+        eyebrow="Detalle"
+        title="Cargando incidente"
+        description="Estamos obteniendo el detalle del reporte seleccionado."
+        variant="loading"
+        isBusy
       />
-    </div>
-  );
-}
+    );
+  }
+
+  if (errorMessage) {
+    return (
+      <div className="space-y-6">
+        <Link href="/incidents" className="btn-secondary w-fit">
+          ← Volver a incidentes
+        </Link>
+
+        <AsyncState
+          eyebrow="Error de carga"
+          title="No se pudo cargar el incidente"
+          description={errorMessage}
+          variant="error"
+        >
+          <button
+            type="button"
+            className="btn-secondary w-fit"
+            onClick={syncIncidentState}
+          >
+            Reintentar
+          </button>
+        </AsyncState>
+      </div>
+    );
+  }
+
+  if (!incident) {
+    return (
+      <div className="space-y-6">
+        <Link href="/incidents" className="btn-secondary w-fit">
+          ← Volver a incidentes
+        </Link>
+
+        <AsyncState
+          eyebrow="Incidente no encontrado"
+          title="No encontramos el incidente solicitado"
+          description="Puede que el reporte no exista, haya sido eliminado o no esté disponible para tu usuario actual."
+          variant="empty"
+        />
+      </div>
+    );
+  }
 
   const currentUser = session?.user;
   const userCanAssign = canAssignIncident(currentUser);
   const userCanResolve = canResolveIncident(currentUser, incident);
   const currentRoleLabel = getRoleLabel(currentUser?.role);
+  const isClosedIncident = incident.status === "Cerrado";
 
   return (
     <section className="page-container space-y-8">
@@ -178,11 +181,9 @@ if (!incident) {
           />
         </div>
 
-        {incident.status === "Cerrado" ? (
+        {isClosedIncident ? (
           <div className="mt-8 rounded-md border border-[rgba(45,106,79,0.28)] bg-[rgba(45,106,79,0.08)] p-5">
-            <p className="font-bold text-(--status-resolved)">
-              Resolución
-            </p>
+            <p className="font-bold text-(--status-resolved)">Resolución</p>
 
             <p className="mt-2 text-sm leading-6 text-(--text-secondary)">
               {incident.resolutionNote ||
@@ -192,18 +193,27 @@ if (!incident) {
         ) : null}
       </article>
 
-      {userCanAssign ? (
+      {userCanAssign && !isClosedIncident ? (
         <AssignTechnicianForm
           incidentId={incident.id}
           currentAssignedTo={incident.assignedTo}
           currentStatus={incident.status}
         />
-      ) : (
+      ) : null}
+
+      {userCanAssign && isClosedIncident ? (
+        <BlockedActionNotice
+          title="Asignación no disponible"
+          message="Este incidente ya está cerrado. No se pueden asignar técnicos a un incidente cerrado."
+        />
+      ) : null}
+
+      {!userCanAssign ? (
         <PermissionNotice
           title="Asignación no disponible"
           message={`Tu rol actual (${currentRoleLabel}) no tiene permisos para asignar técnicos.`}
         />
-      )}
+      ) : null}
 
       {userCanResolve ? (
         <CloseIncidentForm
@@ -240,6 +250,21 @@ function DetailItem({ label, value }) {
 }
 
 /**
+ * Aviso visual para acciones bloqueadas por estado del incidente.
+ */
+function BlockedActionNotice({ title, message }) {
+  return (
+    <section className="rounded-md border border-[rgba(176,42,55,0.22)] bg-[rgba(176,42,55,0.06)] p-6">
+      <p className="page-eyebrow">Flujo bloqueado</p>
+
+      <h2 className="text-xl font-bold text-(--text-primary)">{title}</h2>
+
+      <p className="mt-2 text-sm leading-6 text-(--text-muted)">{message}</p>
+    </section>
+  );
+}
+
+/**
  * Aviso visual para acciones bloqueadas por rol.
  */
 function PermissionNotice({ title, message }) {
@@ -249,9 +274,7 @@ function PermissionNotice({ title, message }) {
 
       <h2 className="text-xl font-bold text-(--text-primary)">{title}</h2>
 
-      <p className="mt-2 text-sm leading-6 text-(--text-muted)">
-        {message}
-      </p>
+      <p className="mt-2 text-sm leading-6 text-(--text-muted)">{message}</p>
     </section>
   );
 }
