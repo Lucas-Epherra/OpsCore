@@ -118,7 +118,9 @@ export default function DashboardClient({ initialIncidents }) {
 
   /**
    * Sincroniza el dashboard al montar el componente y cuando ocurren cambios
-   * relevantes en la sesión, almacenamiento local o ventana.
+   * reales en incidentes, sesión o storage.
+   *
+   * No se escucha `focus` para evitar recargas completas al volver a la pestaña.
    */
   useEffect(() => {
     syncIncidentState();
@@ -126,13 +128,11 @@ export default function DashboardClient({ initialIncidents }) {
     window.addEventListener("opscore-incident-updated", syncIncidentState);
     window.addEventListener("opscore-auth-updated", syncIncidentState);
     window.addEventListener("storage", syncIncidentState);
-    window.addEventListener("focus", syncIncidentState);
 
     return () => {
       window.removeEventListener("opscore-incident-updated", syncIncidentState);
       window.removeEventListener("opscore-auth-updated", syncIncidentState);
       window.removeEventListener("storage", syncIncidentState);
-      window.removeEventListener("focus", syncIncidentState);
     };
   }, [syncIncidentState]);
 
@@ -174,7 +174,10 @@ export default function DashboardClient({ initialIncidents }) {
       .slice(0, 2);
   }, [visibleIncidents]);
 
-  if (authSession.isLoading || isLoading) {
+  const shouldShowInitialLoading =
+    authSession.isLoading || (isLoading && displayedIncidents.length === 0);
+
+  if (shouldShowInitialLoading) {
     return (
       <AsyncState
         eyebrow="Dashboard"
@@ -290,9 +293,9 @@ export default function DashboardClient({ initialIncidents }) {
           </h2>
 
           <p className="mt-3 text-sm leading-6 text-(--text-muted)">
-            El dashboard consume la capa de datos centralizada y aplica una
-            defensa visual por rol. La autorización real debe mantenerse también
-            desde backend.
+            El dashboard consume la capa de datos centralizada, aplica
+            visibilidad por rol y evita recargas completas al recuperar el foco
+            de la pestaña.
           </p>
 
           <div className="mt-5 grid gap-3 text-sm text-(--text-secondary)">

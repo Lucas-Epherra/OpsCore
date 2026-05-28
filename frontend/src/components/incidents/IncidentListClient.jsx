@@ -222,13 +222,11 @@ export default function IncidentListClient({ initialIncidents }) {
     window.addEventListener("opscore-incident-updated", syncIncidents);
     window.addEventListener("opscore-auth-updated", syncIncidents);
     window.addEventListener("storage", syncIncidents);
-    window.addEventListener("focus", syncIncidents);
 
     return () => {
       window.removeEventListener("opscore-incident-updated", syncIncidents);
       window.removeEventListener("opscore-auth-updated", syncIncidents);
       window.removeEventListener("storage", syncIncidents);
-      window.removeEventListener("focus", syncIncidents);
     };
   }, [authSession.isLoading, syncIncidents]);
 
@@ -256,7 +254,10 @@ export default function IncidentListClient({ initialIncidents }) {
     setFilters(initialFilters);
   }
 
-  if (authSession.isLoading || isLoading) {
+  const shouldShowInitialLoading =
+    authSession.isLoading || (isLoading && incidents.length === 0);
+
+  if (shouldShowInitialLoading) {
     return (
       <AsyncState
         eyebrow="Incidentes"
@@ -441,8 +442,8 @@ function FilterSelect({ id, name, label, value, onChange, options }) {
 /**
  * Ordena incidentes de más reciente a más antiguo.
  *
- * Usa `createdAt` como criterio principal y `id` numérico como fallback
- * para mantener un orden estable si la fecha no está disponible.
+ * Usa fecha real de creación como criterio principal e ID numérico descendente
+ * como fallback para mantener un orden estable.
  *
  * @param {Array} incidents - Incidentes normalizados.
  * @returns {Array} Incidentes ordenados.

@@ -5,12 +5,10 @@ import { useCallback, useEffect, useState } from "react";
 
 import AssignTechnicianForm from "@/components/incidents/AssignTechnicianForm";
 import CloseIncidentForm from "@/components/incidents/CloseIncidentForm";
-import ResolutionTimeBadge from "@/components/incidents/ResolutionTimeBadge";
 import StatusBadge from "@/components/incidents/StatusBadge";
 import AsyncState from "@/components/ui/AsyncState";
 import { useAuthSession } from "@/hooks/useAuthSession";
 import { getIncidentById } from "@/lib/api";
-import { isResolvedIncident } from "@/lib/incidentWorkflow";
 import {
   canAssignIncident,
   canResolveIncident,
@@ -24,8 +22,8 @@ import { formatDate } from "@/utils/formatDate";
  * Lee el detalle desde `lib/api.js`, mantiene la UI desacoplada del origen
  * de datos real y aplica permisos visuales según el rol autenticado.
  *
- * @param {{ incidentId: string }} props - Props del componente.
- * @returns {JSX.Element} Detalle del incidente.
+ * @param {{ incidentId: string | number }} props - Props del componente.
+ * @returns {JSX.Element} Detalle de incidente.
  */
 export default function IncidentDetailClient({ incidentId }) {
   const session = useAuthSession();
@@ -57,7 +55,9 @@ export default function IncidentDetailClient({ incidentId }) {
   }, [incidentId]);
 
   /**
-   * Sincroniza el detalle al montar el componente y cuando hay cambios.
+   * Sincroniza el detalle al montar el componente y cuando hay cambios reales.
+   *
+   * No se escucha `focus` para evitar recargas completas al volver a la pestaña.
    */
   useEffect(() => {
     syncIncidentState();
@@ -65,13 +65,11 @@ export default function IncidentDetailClient({ incidentId }) {
     window.addEventListener("opscore-incident-updated", syncIncidentState);
     window.addEventListener("opscore-auth-updated", syncIncidentState);
     window.addEventListener("storage", syncIncidentState);
-    window.addEventListener("focus", syncIncidentState);
 
     return () => {
       window.removeEventListener("opscore-incident-updated", syncIncidentState);
       window.removeEventListener("opscore-auth-updated", syncIncidentState);
       window.removeEventListener("storage", syncIncidentState);
-      window.removeEventListener("focus", syncIncidentState);
     };
   }, [syncIncidentState]);
 
@@ -133,7 +131,7 @@ export default function IncidentDetailClient({ incidentId }) {
   const userCanAssign = canAssignIncident(currentUser);
   const userCanResolve = canResolveIncident(currentUser, incident);
   const currentRoleLabel = getRoleLabel(currentUser?.role);
-  const isClosedIncident = isResolvedIncident(incident);
+  const isClosedIncident = incident.status === "Cerrado";
 
   return (
     <section className="page-container space-y-8">
@@ -186,7 +184,17 @@ export default function IncidentDetailClient({ incidentId }) {
           />
         </div>
 
-        <ResolutionTimeBadge incident={incident} className="mt-6" />
+        {incident.resolutionTime ? (
+          <div className="mt-8 rounded-md border border-[rgba(45,106,79,0.28)] bg-[rgba(45,106,79,0.08)] p-5">
+            <p className="page-eyebrow text-(--status-resolved)">
+              Tiempo de resolución
+            </p>
+
+            <p className="mt-2 text-3xl font-black tracking-tight text-(--text-primary)">
+              {incident.resolutionTime}
+            </p>
+          </div>
+        ) : null}
 
         {isClosedIncident ? (
           <div className="mt-8 rounded-md border border-[rgba(45,106,79,0.28)] bg-[rgba(45,106,79,0.08)] p-5">
@@ -242,7 +250,7 @@ export default function IncidentDetailClient({ incidentId }) {
 /**
  * Componente auxiliar para mostrar pares label/value.
  *
- * @param {{ label: string, value: unknown }} props - Props del componente.
+ * @param {{ label: string, value: string | number | null | undefined }} props - Props del detalle.
  * @returns {JSX.Element} Item de detalle.
  */
 function DetailItem({ label, value }) {
@@ -262,7 +270,7 @@ function DetailItem({ label, value }) {
 /**
  * Aviso visual para acciones bloqueadas por estado del incidente.
  *
- * @param {{ title: string, message: string }} props - Props del componente.
+ * @param {{ title: string, message: string }} props - Props del aviso.
  * @returns {JSX.Element} Aviso de bloqueo.
  */
 function BlockedActionNotice({ title, message }) {
@@ -280,7 +288,7 @@ function BlockedActionNotice({ title, message }) {
 /**
  * Aviso visual para acciones bloqueadas por rol.
  *
- * @param {{ title: string, message: string }} props - Props del componente.
+ * @param {{ title: string, message: string }} props - Props del aviso.
  * @returns {JSX.Element} Aviso de permisos.
  */
 function PermissionNotice({ title, message }) {

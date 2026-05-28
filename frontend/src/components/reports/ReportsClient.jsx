@@ -1,58 +1,58 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { getIncidents } from "@/lib/api";
-import { INCIDENT_STATUS } from "@/constants/incidentStatus";
-import AsyncState from "@/components/ui/AsyncState";
 
-const REQUEST_STATUS = {
-  IDLE: "idle",
-  LOADING: "loading",
-  SUCCESS: "success",
-  ERROR: "error",
-};
+import AsyncState from "@/components/ui/AsyncState";
+import { getIncidents } from "@/lib/api";
+
+const EMPTY_LABEL = "Sin dato";
 
 /**
- * Reportes cliente para análisis operativo.
+ * Cliente de reportes operativos.
  *
- * Calcula métricas derivadas desde la lista real de incidentes. La lectura
- * autenticada se ejecuta en cliente para que el navegador envíe cookies
- * HttpOnly al backend Django.
+ * Carga incidentes reales desde Django y construye una vista compacta de
+ * métricas agrupadas. La sincronización ocurre por eventos reales del sistema,
+ * no al recuperar foco de la pestaña, para evitar recargas completas y delays
+ * innecesarios.
  *
- * @param {{ initialIncidents: Array }} props - Incidentes iniciales.
- * @returns {JSX.Element} Panel de reportes.
+ * @param {{ initialIncidents: Record<string, unknown>[] }} props - Props del componente.
+ * @returns {JSX.Element} Vista de reportes.
  */
 export default function ReportsClient({ initialIncidents }) {
   const [displayedIncidents, setDisplayedIncidents] =
     useState(initialIncidents);
-  const [requestStatus, setRequestStatus] = useState(REQUEST_STATUS.IDLE);
+  const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
   /**
-   * Sincroniza los incidentes mediante la capa de API del frontend.
+   * Sincroniza los incidentes desde la API real.
+   *
+   * Si ya existen datos cargados, no se debe bloquear toda la UI durante
+   * sincronizaciones secundarias.
    *
    * @returns {Promise<void>}
    */
   const syncIncidentState = useCallback(async () => {
-    setRequestStatus(REQUEST_STATUS.LOADING);
+    setIsLoading(true);
     setErrorMessage("");
 
     try {
       const incidents = await getIncidents();
 
-      setDisplayedIncidents(incidents);
-      setRequestStatus(REQUEST_STATUS.SUCCESS);
+      setDisplayedIncidents(sortIncidentsByNewest(incidents));
     } catch (error) {
-      setDisplayedIncidents([]);
-      setRequestStatus(REQUEST_STATUS.ERROR);
       setErrorMessage(
         error?.message || "No se pudieron cargar los reportes operativos.",
       );
+    } finally {
+      setIsLoading(false);
     }
   }, []);
 
   /**
-   * Sincroniza los reportes al cargar la pantalla y cuando hay cambios.
+   * Sincroniza reportes al montar y ante eventos reales del sistema.
+   *
+   * No escucha `focus`: volver a la pestaña no debe forzar una recarga completa.
    */
   useEffect(() => {
     syncIncidentState();
@@ -60,74 +60,69 @@ export default function ReportsClient({ initialIncidents }) {
     window.addEventListener("opscore-incident-updated", syncIncidentState);
     window.addEventListener("opscore-auth-updated", syncIncidentState);
     window.addEventListener("storage", syncIncidentState);
-    window.addEventListener("focus", syncIncidentState);
 
     return () => {
       window.removeEventListener("opscore-incident-updated", syncIncidentState);
       window.removeEventListener("opscore-auth-updated", syncIncidentState);
       window.removeEventListener("storage", syncIncidentState);
-      window.removeEventListener("focus", syncIncidentState);
     };
   }, [syncIncidentState]);
 
-  /**
-   * Calcula métricas principales desde la lista sincronizada.
-   */
-  const metrics = useMemo(() => {
-    const totalIncidents = displayedIncidents.length;
+  const reportData = useMemo(() => {
+    const total = displayedIncidents.length;
 
-    const highPriorityIncidents = displayedIncidents.filter(
-      (incident) =>
-        incident.priority === "Alta" || incident.priority === "Crítica",
-    ).length;
+    const open = displayedIncidents.filter((incident) => {
+      return normalizeText(incident.status) === "abierto";
+    }).length;
 
-    const closedIncidents = displayedIncidents.filter(
-      (incident) => incident.status === INCIDENT_STATUS.CLOSED,
-    ).length;
+    const inProgress = displayedIncidents.filter((incident) => {
+      return normalizeText(incident.status) === "en proceso";
+    }).length;
 
-    const openIncidents = displayedIncidents.filter(
-      (incident) => incident.status === INCIDENT_STATUS.OPEN,
-    ).length;
+    const closed = displayedIncidents.filter((incident) => {
+      return normalizeText(incident.status) === "cerrado";
+    }).length;
 
-    const inProgressIncidents = displayedIncidents.filter(
-      (incident) => incident.status === INCIDENT_STATUS.IN_PROGRESS,
-    ).length;
-
-    const closureRate =
-      totalIncidents > 0
-        ? Math.round((closedIncidents / totalIncidents) * 100)
-        : 0;
+    const critical = displayedIncidents.filter((incident) => {
+      return normalizeText(incident.priority) === "critica";
+    }).length;
 
     return {
-      totalIncidents,
-      highPriorityIncidents,
-      closedIncidents,
-      openIncidents,
-      inProgressIncidents,
-      closureRate,
+      total,
+      open,
+      inProgress,
+      closed,
+      critical,
+      byArea: countBy(displayedIncidents, (incident) => incident.area),
+      byType: countBy(displayedIncidents, (incident) => incident.type),
+      byPriority: countBy(displayedIncidents, (incident) => incident.priority),
+      byStatus: countBy(displayedIncidents, (incident) => incident.status),
+      byRootCause: countBy(displayedIncidents, (incident) => {
+        return incident.rootCause || "Sin causa raíz registrada";
+      }),
     };
   }, [displayedIncidents]);
 
-  const incidentsByArea = useMemo(() => {
-    return countByField(displayedIncidents, "area");
+  const recentIncidents = useMemo(() => {
+    return sortIncidentsByNewest(displayedIncidents).slice(0, 5);
   }, [displayedIncidents]);
 
-  const incidentsByType = useMemo(() => {
-    return countByField(displayedIncidents, "type");
-  }, [displayedIncidents]);
+  const shouldShowInitialLoading =
+    isLoading && displayedIncidents.length === 0;
 
-  if (requestStatus === REQUEST_STATUS.LOADING) {
+  if (shouldShowInitialLoading) {
     return (
       <AsyncState
         eyebrow="Reportes"
-        title="Cargando reportes operativos"
-        description="Estamos calculando métricas a partir de los incidentes reales registrados en el backend."
+        title="Cargando reportes"
+        description="Estamos obteniendo los datos operativos desde el backend."
         variant="loading"
         isBusy
       />
     );
   }
-  if (requestStatus === REQUEST_STATUS.ERROR) {
+
+  if (errorMessage && displayedIncidents.length === 0) {
     return (
       <AsyncState
         eyebrow="Error de carga"
@@ -145,77 +140,122 @@ export default function ReportsClient({ initialIncidents }) {
       </AsyncState>
     );
   }
-  if (
-    requestStatus === REQUEST_STATUS.SUCCESS &&
-    displayedIncidents.length === 0
-  ) {
+
+  if (displayedIncidents.length === 0) {
     return (
       <AsyncState
         eyebrow="Sin datos"
-        title="Todavía no hay reportes para analizar"
-        description="Cuando existan incidentes registrados, esta pantalla mostrará métricas por estado, área, tipo y prioridad."
+        title="Todavía no hay incidentes para analizar"
+        description="Cuando existan reportes cargados, esta sección mostrará métricas agrupadas para análisis operativo."
         variant="empty"
       />
     );
   }
+
   return (
-    <>
-      <section className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <MetricCard
+    <section className="mt-8 space-y-6" aria-label="Reportes operativos">
+      {errorMessage ? (
+        <div
+          className="rounded-md border border-[rgba(176,42,55,0.28)] bg-[rgba(176,42,55,0.08)] px-4 py-3 text-sm font-bold text-(--status-critical)"
+          role="alert"
+        >
+          {errorMessage}
+        </div>
+      ) : null}
+
+      <section className="grid gap-4 md:grid-cols-5">
+        <ReportMetricCard
           label="Total"
-          value={metrics.totalIncidents}
+          value={reportData.total}
           helper="Incidentes registrados"
           tone="neutral"
         />
 
-        <MetricCard
-          label="Alta prioridad"
-          value={metrics.highPriorityIncidents}
-          helper="Requieren atención rápida"
+        <ReportMetricCard
+          label="Abiertos"
+          value={reportData.open}
+          helper="Requieren revisión"
           tone="critical"
         />
 
-        <MetricCard
+        <ReportMetricCard
           label="En proceso"
-          value={metrics.inProgressIncidents}
-          helper="Con responsable asignado"
+          value={reportData.inProgress}
+          helper="Ya asignados"
           tone="progress"
         />
 
-        <MetricCard
-          label="Tasa de cierre"
-          value={`${metrics.closureRate}%`}
-          helper={`${metrics.closedIncidents} cerrados / ${metrics.openIncidents} abiertos`}
+        <ReportMetricCard
+          label="Cerrados"
+          value={reportData.closed}
+          helper="Resueltos"
           tone="resolved"
         />
-      </section>
 
-      <section className="mt-8 grid gap-6 xl:grid-cols-2">
-        <InsightPanel
-          title="Incidentes por área"
-          description="Distribución operativa según el área afectada."
-          entries={incidentsByArea}
-          emptyMessage="Todavía no hay áreas para analizar."
-        />
-
-        <InsightPanel
-          title="Incidentes por tipo"
-          description="Patrones iniciales según el tipo de incidente reportado."
-          entries={incidentsByType}
-          emptyMessage="Todavía no hay tipos para analizar."
+        <ReportMetricCard
+          label="Críticos"
+          value={reportData.critical}
+          helper="Prioridad alta"
+          tone="critical"
         />
       </section>
-    </>
+
+      <section className="grid gap-6 xl:grid-cols-3">
+        <ReportGroup title="Incidentes por área" items={reportData.byArea} />
+        <ReportGroup title="Incidentes por tipo" items={reportData.byType} />
+        <ReportGroup
+          title="Incidentes por prioridad"
+          items={reportData.byPriority}
+        />
+        <ReportGroup title="Incidentes por estado" items={reportData.byStatus} />
+        <ReportGroup
+          title="Causas raíz"
+          items={reportData.byRootCause}
+          emptyMessage="Sin causa raíz registrada"
+        />
+
+        <article className="rounded-2xl border border-(--border-muted) bg-(--surface) p-5 shadow-sm">
+          <p className="page-eyebrow">Recientes</p>
+
+          <h2 className="text-lg font-black text-(--text-primary)">
+            Últimos incidentes
+          </h2>
+
+          <ul className="mt-4 grid gap-3">
+            {recentIncidents.map((incident) => (
+              <li
+                key={incident.id}
+                className="rounded-md border border-(--border-muted) bg-(--surface-soft) p-4"
+              >
+                <p className="text-sm font-black text-(--text-primary)">
+                  #{incident.id} {incident.title}
+                </p>
+
+                <p className="mt-1 text-sm text-(--text-muted)">
+                  {incident.area || EMPTY_LABEL} ·{" "}
+                  {incident.status || EMPTY_LABEL}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </article>
+      </section>
+    </section>
   );
 }
 
 /**
- * Card compacta para métricas del panel.
+ * Card compacta para métricas de reportes.
  *
- * @param {{ label: string, value: string | number, helper: string, tone?: "neutral" | "critical" | "progress" | "resolved" }} props - Props de la métrica.
+ * @param {{
+ *   label: string,
+ *   value: number,
+ *   helper: string,
+ *   tone?: "neutral" | "critical" | "progress" | "resolved"
+ * }} props - Props del componente.
  * @returns {JSX.Element} Card de métrica.
  */
-function MetricCard({ label, value, helper, tone = "neutral" }) {
+function ReportMetricCard({ label, value, helper, tone = "neutral" }) {
   const toneStyles = {
     neutral:
       "border-[rgba(65,90,119,0.22)] bg-[rgba(65,90,119,0.06)] before:bg-[var(--brand-secondary)]",
@@ -229,85 +269,151 @@ function MetricCard({ label, value, helper, tone = "neutral" }) {
 
   return (
     <article
-      className={`relative overflow-hidden rounded-md border p-5 before:absolute before:left-0 before:top-0 before:h-full before:w-1 ${toneStyles[tone]}`}
+      className={`relative overflow-hidden rounded-md border p-5 shadow-(--shadow-card) before:absolute before:inset-y-0 before:left-0 before:w-1 ${
+        toneStyles[tone] || toneStyles.neutral
+      }`}
     >
-      <p className="text-xs font-black uppercase tracking-[0.16em] text-(--text-muted)">
-        {label}
+      <p className="text-sm font-medium text-(--text-muted)">{label}</p>
+
+      <p className="mt-4 text-3xl font-black tracking-tight text-(--text-primary)">
+        {value}
       </p>
 
-      <p className="mt-3 text-3xl font-black text-(--text-primary)">{value}</p>
-
-      <p className="mt-2 text-sm leading-6 text-(--text-muted)">{helper}</p>
+      <p className="mt-3 text-sm text-(--text-secondary)">{helper}</p>
     </article>
   );
 }
 
 /**
- * Panel de distribución para áreas, tipos u otras agrupaciones.
+ * Grupo de métricas por categoría.
  *
- * @param {{ title: string, description: string, entries: Array<{ label: string, value: number }>, emptyMessage: string }} props - Props del panel.
- * @returns {JSX.Element} Panel de insights.
+ * @param {{
+ *   title: string,
+ *   items: Array<{ label: string, count: number }>,
+ *   emptyMessage?: string
+ * }} props - Props del grupo.
+ * @returns {JSX.Element} Grupo de reporte.
  */
-function InsightPanel({ title, description, entries, emptyMessage }) {
+function ReportGroup({ title, items, emptyMessage = "Sin datos disponibles" }) {
   return (
-    <article className="panel p-6">
-      <div>
-        <p className="page-eyebrow">Lectura operativa</p>
+    <article className="rounded-2xl border border-(--border-muted) bg-(--surface) p-5 shadow-sm">
+      <h2 className="text-lg font-black text-(--text-primary)">{title}</h2>
 
-        <h2 className="text-xl font-black text-(--text-primary)">{title}</h2>
-
-        <p className="mt-2 text-sm leading-6 text-(--text-muted)">
-          {description}
-        </p>
-      </div>
-
-      {entries.length > 0 ? (
-        <ul className="mt-6 grid gap-3" aria-label={title}>
-          {entries.map((entry) => (
+      {items.length > 0 ? (
+        <ul className="mt-4 grid gap-3">
+          {items.map((item) => (
             <li
-              key={entry.label}
+              key={item.label}
               className="flex items-center justify-between gap-4 rounded-md border border-(--border-muted) bg-(--surface-soft) px-4 py-3"
             >
-              <span className="text-sm font-bold text-(--text-secondary)">
-                {entry.label}
+              <span className="text-sm font-medium text-(--text-secondary)">
+                {item.label}
               </span>
 
-              <span className="rounded-full border border-(--border-muted) bg-white px-3 py-1 text-xs font-black text-(--text-primary)">
-                {entry.value}
+              <span className="rounded-md border border-(--border-muted) bg-(--surface) px-3 py-1 text-sm font-black text-(--text-primary)">
+                {item.count}
               </span>
             </li>
           ))}
         </ul>
       ) : (
-        <div className="empty-state mt-6">
-          <p className="text-sm">{emptyMessage}</p>
-        </div>
+        <p className="mt-4 text-sm text-(--text-muted)">{emptyMessage}</p>
       )}
     </article>
   );
 }
 
 /**
- * Agrupa incidentes por un campo específico.
+ * Agrupa una colección y cuenta ocurrencias por label.
  *
- * @param {Array<Record<string, unknown>>} incidents - Incidentes visibles.
- * @param {string} field - Campo usado para agrupar.
- * @returns {Array<{ label: string, value: number }>} Entradas agrupadas.
+ * @param {Record<string, unknown>[]} records - Registros.
+ * @param {(record: Record<string, unknown>) => unknown} getLabel - Selector de label.
+ * @returns {Array<{ label: string, count: number }>} Conteo ordenado.
  */
-function countByField(incidents, field) {
-  const counter = incidents.reduce((accumulator, incident) => {
-    const label = incident[field] || "Sin información";
+function countBy(records, getLabel) {
+  const counts = records.reduce((accumulator, record) => {
+    const rawLabel = getLabel(record);
+    const label = String(rawLabel || EMPTY_LABEL);
 
-    return {
-      ...accumulator,
-      [label]: (accumulator[label] || 0) + 1,
-    };
+    accumulator[label] = (accumulator[label] || 0) + 1;
+
+    return accumulator;
   }, {});
 
-  return Object.entries(counter)
-    .map(([label, value]) => ({
+  return Object.entries(counts)
+    .map(([label, count]) => ({
       label,
-      value,
+      count,
     }))
-    .sort((a, b) => b.value - a.value);
+    .sort((firstItem, secondItem) => {
+      if (secondItem.count !== firstItem.count) {
+        return secondItem.count - firstItem.count;
+      }
+
+      return firstItem.label.localeCompare(secondItem.label);
+    });
+}
+
+/**
+ * Ordena incidentes de más reciente a más antiguo.
+ *
+ * @param {Record<string, unknown>[]} incidents - Incidentes.
+ * @returns {Record<string, unknown>[]} Incidentes ordenados.
+ */
+function sortIncidentsByNewest(incidents) {
+  return [...incidents].sort((firstIncident, secondIncident) => {
+    const firstTimestamp = getIncidentCreatedTimestamp(firstIncident);
+    const secondTimestamp = getIncidentCreatedTimestamp(secondIncident);
+
+    if (secondTimestamp !== firstTimestamp) {
+      return secondTimestamp - firstTimestamp;
+    }
+
+    const firstId = Number(firstIncident.id || 0);
+    const secondId = Number(secondIncident.id || 0);
+
+    return secondId - firstId;
+  });
+}
+
+/**
+ * Obtiene timestamp seguro de creación.
+ *
+ * @param {Record<string, unknown>} incident - Incidente.
+ * @returns {number} Timestamp o 0.
+ */
+function getIncidentCreatedTimestamp(incident) {
+  const raw = incident?.raw || {};
+
+  const candidateDates = [
+    incident?.createdAt,
+    incident?.fecha_reporte,
+    raw?.fecha_reporte,
+    raw?.created_at,
+    raw?.fecha_creacion,
+  ];
+
+  for (const candidateDate of candidateDates) {
+    const timestamp = new Date(candidateDate || 0).getTime();
+
+    if (Number.isFinite(timestamp) && timestamp > 0) {
+      return timestamp;
+    }
+  }
+
+  return 0;
+}
+
+/**
+ * Normaliza texto para comparaciones simples.
+ *
+ * @param {unknown} value - Valor a normalizar.
+ * @returns {string} Texto normalizado.
+ */
+function normalizeText(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
 }

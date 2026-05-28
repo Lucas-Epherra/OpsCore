@@ -21,6 +21,9 @@ const initialState = {
  * La sesión real se valida contra `/api/auth/me/`.
  * localStorage solo cachea datos no sensibles para pintar UI sin parpadeos.
  *
+ * No escucha `window.focus`: volver a la pestaña no debe disparar validaciones
+ * automáticas que bloqueen la interfaz o generen renders en cascada.
+ *
  * @returns {{
  *   user: { id: string, name: string, email: string, role: string, areaId?: number | null, areaName?: string | null } | null,
  *   isLoading: boolean,
@@ -100,13 +103,11 @@ export function useAuthSession() {
 
     window.addEventListener("opscore-auth-updated", syncSession);
     window.addEventListener("storage", syncSession);
-    window.addEventListener("focus", syncSession);
 
     return () => {
       isMounted = false;
       window.removeEventListener("opscore-auth-updated", syncSession);
       window.removeEventListener("storage", syncSession);
-      window.removeEventListener("focus", syncSession);
     };
   }, []);
 
