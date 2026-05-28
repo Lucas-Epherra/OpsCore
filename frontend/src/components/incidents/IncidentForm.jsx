@@ -14,6 +14,7 @@ import {
 } from "@/constants/incidentOptions";
 import { useAuthSession } from "@/hooks/useAuthSession";
 import { createIncident, getIncidentTypes } from "@/lib/api";
+import { canViewDashboard, canViewIncidents } from "@/lib/rolePermissions";
 
 const CONNECTION_ERROR_MESSAGE =
   "Error de conexión. No se pudo registrar el incidente. Revisá tu conexión e intentá nuevamente.";
@@ -28,6 +29,8 @@ const API_TYPE_VALUE_PREFIX = "api-type:";
  * - `otro_tipo` solo cuando el usuario elige "Otro".
  *
  * El reportante no es editable: backend lo registra desde la sesión activa.
+ *
+ * @returns {JSX.Element} Formulario de creación de incidentes.
  */
 export default function IncidentForm() {
   const authSession = useAuthSession();
@@ -46,6 +49,8 @@ export default function IncidentForm() {
 
   const reporterLabel = authSession.user?.name || "Usuario autenticado";
   const reporterEmail = authSession.user?.email || "";
+  const userCanViewDashboard = canViewDashboard(authSession.user);
+  const userCanViewIncidents = canViewIncidents(authSession.user);
 
   /**
    * Opciones finales del select de tipos.
@@ -103,6 +108,9 @@ export default function IncidentForm() {
 
   /**
    * Actualiza el estado del formulario usando el atributo "name" de cada input.
+   *
+   * @param {React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>} event - Evento del campo.
+   * @returns {void}
    */
   function handleChange(event) {
     const { name, value } = event.target;
@@ -134,6 +142,8 @@ export default function IncidentForm() {
 
   /**
    * Limpia el estado posterior al envío exitoso y permite cargar un nuevo reporte.
+   *
+   * @returns {void}
    */
   function handleCreateNewReport() {
     setFormData(initialIncidentFormState);
@@ -146,6 +156,8 @@ export default function IncidentForm() {
 
   /**
    * Devuelve el ID de tipo real seleccionado, si aplica.
+   *
+   * @returns {string | null} ID del tipo real o null.
    */
   function getSelectedTypeId() {
     if (!formData.type.startsWith(API_TYPE_VALUE_PREFIX)) {
@@ -157,6 +169,8 @@ export default function IncidentForm() {
 
   /**
    * Devuelve el label final del tipo elegido.
+   *
+   * @returns {string} Tipo de incidente resuelto.
    */
   function getResolvedIncidentType() {
     if (formData.type === CUSTOM_INCIDENT_TYPE_OPTION) {
@@ -165,9 +179,9 @@ export default function IncidentForm() {
 
     if (formData.type.startsWith(API_TYPE_VALUE_PREFIX)) {
       const selectedTypeId = getSelectedTypeId();
-      const selectedType = incidentTypeCatalog.find(
-        (type) => type.id === selectedTypeId,
-      );
+      const selectedType = incidentTypeCatalog.find((type) => {
+        return String(type.id) === String(selectedTypeId);
+      });
 
       return selectedType?.name || "";
     }
@@ -177,6 +191,17 @@ export default function IncidentForm() {
 
   /**
    * Normaliza los datos antes de enviarlos a la capa de API.
+   *
+   * @returns {{
+   *   title: string,
+   *   area: string,
+   *   type: string,
+   *   typeId: string | null,
+   *   priority: string,
+   *   shift: string,
+   *   location: string,
+   *   description: string
+   * }} Payload normalizado.
    */
   function buildIncidentPayload() {
     return {
@@ -193,6 +218,8 @@ export default function IncidentForm() {
 
   /**
    * Valida los campos obligatorios antes de intentar enviar la petición.
+   *
+   * @returns {Record<string, string>} Errores de validación por campo.
    */
   function validateForm() {
     const newErrors = {};
@@ -249,6 +276,9 @@ export default function IncidentForm() {
    * Envía el formulario hacia Django.
    *
    * Si la API falla, no se limpia el formulario y no se muestra éxito.
+   *
+   * @param {React.FormEvent<HTMLFormElement>} event - Evento submit.
+   * @returns {Promise<void>}
    */
   async function handleSubmit(event) {
     event.preventDefault();
@@ -360,12 +390,14 @@ export default function IncidentForm() {
         </dl>
 
         <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-          <Link
-            href="/dashboard"
-            className="btn-primary w-full justify-center sm:w-auto"
-          >
-            Volver al inicio
-          </Link>
+          {userCanViewDashboard ? (
+            <Link
+              href="/dashboard"
+              className="btn-primary w-full justify-center sm:w-auto"
+            >
+              Volver al inicio
+            </Link>
+          ) : null}
 
           <button
             type="button"
@@ -375,12 +407,14 @@ export default function IncidentForm() {
             Nuevo reporte
           </button>
 
-          <Link
-            href="/incidents"
-            className="btn-secondary w-full justify-center sm:w-auto"
-          >
-            Ver listado
-          </Link>
+          {userCanViewIncidents ? (
+            <Link
+              href="/incidents"
+              className="btn-secondary w-full justify-center sm:w-auto"
+            >
+              Ver listado
+            </Link>
+          ) : null}
         </div>
       </section>
     );
@@ -576,6 +610,17 @@ export default function IncidentForm() {
 
 /**
  * Campo input reutilizable dentro del formulario.
+ *
+ * @param {{
+ *   id: string,
+ *   name: string,
+ *   label: string,
+ *   value: string,
+ *   onChange: (event: React.ChangeEvent<HTMLInputElement>) => void,
+ *   error?: string,
+ *   placeholder?: string
+ * }} props - Props del campo.
+ * @returns {JSX.Element} Campo input.
  */
 function TextField({ id, name, label, value, onChange, error, placeholder }) {
   const errorId = `${id}-error`;
@@ -612,6 +657,19 @@ function TextField({ id, name, label, value, onChange, error, placeholder }) {
 
 /**
  * Campo select reutilizable dentro del formulario.
+ *
+ * @param {{
+ *   id: string,
+ *   name: string,
+ *   label: string,
+ *   value: string,
+ *   onChange: (event: React.ChangeEvent<HTMLSelectElement>) => void,
+ *   error?: string,
+ *   options: Array<{ value: string, label: string }>,
+ *   placeholder: string,
+ *   disabled?: boolean
+ * }} props - Props del campo.
+ * @returns {JSX.Element} Campo select.
  */
 function SelectField({
   id,

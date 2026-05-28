@@ -3,7 +3,24 @@
 import Link from "next/link";
 
 import { useAuthSession } from "@/hooks/useAuthSession";
-import { canCreateIncident } from "@/lib/rolePermissions";
+import { normalizeRole } from "@/lib/rolePermissions";
+
+/**
+ * Determina si el usuario debe ver el CTA desktop de creación desde el navbar.
+ *
+ * Regla UX MVP:
+ * - El operador ya inicia y trabaja sobre `/incidents/new`, por lo tanto no
+ *   necesita un CTA global duplicado en el navbar.
+ * - Admin conserva acceso amplio para pruebas o administración futura.
+ *
+ * @param {{ role?: string } | null | undefined} user - Usuario autenticado.
+ * @returns {boolean} True si debe mostrarse el CTA del navbar.
+ */
+function canViewNavbarCreateIncidentAction(user) {
+  const role = normalizeRole(user?.role);
+
+  return role === "admin";
+}
 
 /**
  * Acciones desktop del navbar.
@@ -16,7 +33,8 @@ import { canCreateIncident } from "@/lib/rolePermissions";
 export default function NavbarActions() {
   const authSession = useAuthSession();
   const user = authSession?.user || null;
-  const userCanCreateIncident = canCreateIncident(user);
+  const shouldShowCreateIncidentAction =
+    !authSession.isLoading && canViewNavbarCreateIncidentAction(user);
 
   return (
     <div className="hidden items-center gap-3 lg:flex">
@@ -24,7 +42,7 @@ export default function NavbarActions() {
         Demo MVP
       </span>
 
-      {!authSession.isLoading && userCanCreateIncident ? (
+      {shouldShowCreateIncidentAction ? (
         <Link
           href="/incidents/new"
           className="inline-flex min-h-10 items-center justify-center rounded-xl bg-orange-500 px-5 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-orange-600 focus:outline-none focus:ring-4 focus:ring-orange-200"
