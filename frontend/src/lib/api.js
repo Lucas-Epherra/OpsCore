@@ -7,6 +7,12 @@ const AUTH_ERROR_MESSAGE =
   "Las credenciales de autenticación no se proveyeron. Iniciá sesión nuevamente para continuar.";
 
 const SOLUTION_MAX_LENGTH = 500;
+const INCIDENTS_CACHE_TTL_MS = 30_000;
+
+let cachedIncidents = null;
+let incidentsCacheExpiresAt = 0;
+let pendingIncidentsRequest = null;
+let incidentsCacheToken = 0;
 
 const AREA_ID_BY_LABEL = {
   Producción: 5,
@@ -53,49 +59,54 @@ const SHIFT_TO_API = {
   Tarde: "tarde",
   tarde: "tarde",
   Noche: "noche",
-  noche: "noche",
 };
 
 /**
  * Obtiene todos los incidentes visibles para el usuario autenticado.
  *
+ * Usa cache temporal en memoria para evitar requests duplicadas durante
+ * navegación rápida entre dashboard/listado.
+ *
  * Backend real:
  * GET /api/reportes/
  *
+ * @param {{ forceRefresh?: boolean }} [options] - Opciones de lectura.
  * @returns {Promise<Array>} Lista de incidentes normalizados.
  */
-export async function getIncidents() {
-  try {
-    const response = await fetch(`${getApiUrl()}/reportes/`, {
-      method: "GET",
-      credentials: "include",
-      cache: "no-store",
+export async function getIncidents(options = {}) {
+  const { forceRefresh = false } = options;
+
+  if (forceRefresh) {
+    invalidateIncidentsCache();
+  }
+
+  if (!forceRefresh && hasValidIncidentsCache()) {
+    return cloneIncidents(cachedIncidents);
+  }
+
+  if (!forceRefresh && pendingIncidentsRequest) {
+    const incidents = await pendingIncidentsRequest;
+
+    return cloneIncidents(incidents);
+  }
+
+  const requestToken = incidentsCacheToken;
+
+  pendingIncidentsRequest = fetchIncidentsFromApi()
+    .then((incidents) => {
+      if (requestToken === incidentsCacheToken) {
+        setIncidentsCache(incidents);
+      }
+
+      return incidents;
+    })
+    .finally(() => {
+      pendingIncidentsRequest = null;
     });
 
-    const responseData = await safelyReadJson(response);
+  const incidents = await pendingIncidentsRequest;
 
-    assertAuthenticatedResponse(response, responseData);
-
-    if (!response.ok) {
-      throw new Error(
-        responseData?.detail ||
-          responseData?.message ||
-          "No se pudieron obtener los reportes.",
-      );
-    }
-
-    if (!Array.isArray(responseData)) {
-      return [];
-    }
-
-    return responseData.map(mapReporteToIncident);
-  } catch (error) {
-    if (error instanceof TypeError) {
-      throw new Error(CONNECTION_ERROR_MESSAGE);
-    }
-
-    throw error;
-  }
+  return cloneIncidents(incidents);
 }
 
 /**
@@ -172,6 +183,8 @@ export async function createIncident(incidentData) {
     }
 
     const createdIncident = mapReporteToIncident(responseData || {});
+
+    notifyIncidentUpdated();
 
     return {
       ...createdIncident,
@@ -444,6 +457,95 @@ export async function resolveIncident(incidentId, resolutionData) {
 }
 
 /**
+ * Invalida la cache temporal del listado de incidentes.
+ *
+ * Debe ejecutarse después de cualquier mutación que pueda cambiar dashboard,
+ * listado, asignaciones, estados o métricas.
+ *
+ * @returns {void}
+ */
+export function invalidateIncidentsCache() {
+  cachedIncidents = null;
+  incidentsCacheExpiresAt = 0;
+  pendingIncidentsRequest = null;
+  incidentsCacheToken += 1;
+}
+
+/**
+ * Lee incidentes reales desde Django sin usar la cache de memoria.
+ *
+ * @returns {Promise<Array>} Incidentes normalizados.
+ */
+async function fetchIncidentsFromApi() {
+  try {
+    const response = await fetch(`${getApiUrl()}/reportes/`, {
+      method: "GET",
+      credentials: "include",
+      cache: "no-store",
+    });
+
+    const responseData = await safelyReadJson(response);
+
+    assertAuthenticatedResponse(response, responseData);
+
+    if (!response.ok) {
+      throw new Error(
+        responseData?.detail ||
+          responseData?.message ||
+          "No se pudieron obtener los reportes.",
+      );
+    }
+
+    if (!Array.isArray(responseData)) {
+      return [];
+    }
+
+    return responseData.map(mapReporteToIncident);
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new Error(CONNECTION_ERROR_MESSAGE);
+    }
+
+    throw error;
+  }
+}
+
+/**
+ * Determina si la cache de incidentes sigue vigente.
+ *
+ * @returns {boolean} True si existe cache válida.
+ */
+function hasValidIncidentsCache() {
+  return Array.isArray(cachedIncidents) && Date.now() < incidentsCacheExpiresAt;
+}
+
+/**
+ * Guarda incidentes normalizados en cache temporal.
+ *
+ * @param {Array} incidents - Incidentes normalizados.
+ * @returns {void}
+ */
+function setIncidentsCache(incidents) {
+  cachedIncidents = cloneIncidents(incidents);
+  incidentsCacheExpiresAt = Date.now() + INCIDENTS_CACHE_TTL_MS;
+}
+
+/**
+ * Clona superficialmente la lista de incidentes para evitar mutaciones
+ * accidentales sobre la cache compartida del módulo.
+ *
+ * @param {Array} incidents - Incidentes normalizados.
+ * @returns {Array} Incidentes clonados.
+ */
+function cloneIncidents(incidents) {
+  if (!Array.isArray(incidents)) {
+    return [];
+  }
+
+  return incidents.map((incident) => ({ ...incident }));
+}
+
+/**
  * Obtiene la solución desde el payload de resolución.
  *
  * Mantiene compatibilidad con llamadas anteriores donde se enviaba un string.
@@ -513,6 +615,8 @@ function assertAuthenticatedResponse(response, responseData) {
     return;
   }
 
+  invalidateIncidentsCache();
+
   throw new Error(
     responseData?.detail || responseData?.message || AUTH_ERROR_MESSAGE,
   );
@@ -521,9 +625,14 @@ function assertAuthenticatedResponse(response, responseData) {
 /**
  * Notifica a los componentes cliente que cambió un incidente.
  *
+ * También invalida la cache local para que la siguiente lectura consulte
+ * datos frescos desde el backend.
+ *
  * @returns {void}
  */
 function notifyIncidentUpdated() {
+  invalidateIncidentsCache();
+
   if (typeof window === "undefined") return;
 
   window.dispatchEvent(new CustomEvent("opscore-incident-updated"));
