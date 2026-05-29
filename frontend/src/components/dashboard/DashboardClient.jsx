@@ -14,6 +14,7 @@ import {
   isResolvedIncident,
 } from "@/lib/incidentWorkflow";
 import { filterIncidentsByRole, getRoleLabel } from "@/lib/rolePermissions";
+import DashboardSkeleton from "@/components/ui/DashboardSkeleton";
 
 /**
  * Determina si un incidente cerrado necesita consultar su detalle para obtener
@@ -28,8 +29,8 @@ import { filterIncidentsByRole, getRoleLabel } from "@/lib/rolePermissions";
 function shouldFetchIncidentDetailForResolution(incident) {
   return Boolean(
     incident?.id &&
-      isResolvedIncident(incident) &&
-      getResolutionDurationMs(incident) === null,
+    isResolvedIncident(incident) &&
+    getResolutionDurationMs(incident) === null,
   );
 }
 
@@ -178,15 +179,7 @@ export default function DashboardClient({ initialIncidents }) {
     authSession.isLoading || (isLoading && displayedIncidents.length === 0);
 
   if (shouldShowInitialLoading) {
-    return (
-      <AsyncState
-        eyebrow="Dashboard"
-        title="Cargando información operativa"
-        description="Estamos obteniendo los incidentes reales desde el backend para actualizar las métricas del MVP."
-        variant="loading"
-        isBusy
-      />
-    );
+    return <DashboardSkeleton />;
   }
 
   if (errorMessage) {
