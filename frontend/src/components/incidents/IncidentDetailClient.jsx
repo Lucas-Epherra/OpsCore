@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import AssignTechnicianForm from "@/components/incidents/AssignTechnicianForm";
 import CloseIncidentForm from "@/components/incidents/CloseIncidentForm";
+import ResolutionTimeBadge from "@/components/incidents/ResolutionTimeBadge";
 import StatusBadge from "@/components/incidents/StatusBadge";
 import AsyncState from "@/components/ui/AsyncState";
 import { useAuthSession } from "@/hooks/useAuthSession";
@@ -189,16 +190,8 @@ export default function IncidentDetailClient({ incidentId }) {
           />
         </div>
 
-        {incident.resolutionTime ? (
-          <div className="mt-8 rounded-md border border-[rgba(45,106,79,0.28)] bg-[rgba(45,106,79,0.08)] p-5">
-            <p className="page-eyebrow text-(--status-resolved)">
-              Tiempo de resolución
-            </p>
-
-            <p className="mt-2 text-3xl font-black tracking-tight text-(--text-primary)">
-              {incident.resolutionTime}
-            </p>
-          </div>
+        {isClosedIncident ? (
+          <ResolutionTimeBadge incident={incident} className="mt-8" />
         ) : null}
 
         {isClosedIncident ? (
