@@ -16,6 +16,7 @@ import {
   getIncidentResolvedDate,
   isResolvedIncident,
 } from "@/lib/incidentWorkflow";
+import IncidentListSkeleton from "@/components/ui/IncidentListSkeleton";
 
 const ALL_FILTER_VALUE = "all";
 
@@ -259,13 +260,7 @@ export default function IncidentListClient({ initialIncidents }) {
 
   if (shouldShowInitialLoading) {
     return (
-      <AsyncState
-        eyebrow="Incidentes"
-        title="Cargando incidentes"
-        description="Estamos consultando los reportes reales desde Django."
-        variant="loading"
-        isBusy
-      />
+      <IncidentListSkeleton />
     );
   }
 
