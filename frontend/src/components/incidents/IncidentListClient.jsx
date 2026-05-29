@@ -5,18 +5,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import IncidentCard from "@/components/incidents/IncidentCard";
 import WorkflowAlerts from "@/components/notifications/WorkflowAlerts";
 import AsyncState from "@/components/ui/AsyncState";
-import { useAuthSession } from "@/hooks/useAuthSession";
-import { getIncidentById, getIncidents } from "@/lib/api";
-import {
-  filterIncidentsByRole,
-  getRoleLabel,
-  normalizeRole,
-} from "@/lib/rolePermissions";
-import {
-  getIncidentResolvedDate,
-  isResolvedIncident,
-} from "@/lib/incidentWorkflow";
 import IncidentListSkeleton from "@/components/ui/IncidentListSkeleton";
+import { useAuthSession } from "@/hooks/useAuthSession";
+import { getIncidents } from "@/lib/api";
+import { filterIncidentsByRole, getRoleLabel } from "@/lib/rolePermissions";
 
 const ALL_FILTER_VALUE = "all";
 
@@ -69,51 +61,11 @@ const initialFilters = {
 };
 
 /**
- * Completa datos del listado con el detalle cuando la respuesta compacta no
- * alcanza para cubrir reglas de visibilidad/alertas.
- *
- * - Técnico: necesita `asignado_a` real para filtrar por usuario.
- * - Supervisor/Admin: necesitan fecha de resolución para alertar cierres
- *   recientes sin inundar con históricos.
- *
- * @param {Record<string, unknown>[]} incidents - Incidentes del listado.
- * @param {Record<string, unknown> | null | undefined} user - Usuario actual.
- * @returns {Promise<Record<string, unknown>[]>} Incidentes enriquecidos.
- */
-async function enrichIncidentsForRoleVisibility(incidents, user) {
-  const role = normalizeRole(user?.role);
-
-  if (!["tecnico", "supervisor", "admin", "administrador"].includes(role)) {
-    return incidents;
-  }
-
-  return Promise.all(
-    incidents.map(async (incident) => {
-      const technicianNeedsAssignmentData =
-        role === "tecnico" && !incident?.assignedToId;
-
-      const supervisorNeedsResolutionData =
-        ["supervisor", "admin", "administrador"].includes(role) &&
-        isResolvedIncident(incident) &&
-        !getIncidentResolvedDate(incident);
-
-      if (!technicianNeedsAssignmentData && !supervisorNeedsResolutionData) {
-        return incident;
-      }
-
-      try {
-        const detailedIncident = await getIncidentById(incident.id);
-
-        return detailedIncident || incident;
-      } catch {
-        return incident;
-      }
-    }),
-  );
-}
-
-/**
  * Sincroniza incidentes reales desde Django.
+ *
+ * El endpoint `/reportes/` ya devuelve datos de asignación, resolución
+ * y causa raíz, por lo que el listado no necesita consultar `/reportes/:id/`
+ * por cada incidente.
  *
  * Aplica defensa visual por rol:
  * - Técnico: solo incidentes asignados a él por ID/email.
@@ -198,12 +150,8 @@ export default function IncidentListClient({ initialIncidents }) {
 
     try {
       const loadedIncidents = await getIncidents();
-      const enrichedIncidents = await enrichIncidentsForRoleVisibility(
-        loadedIncidents,
-        currentUser,
-      );
 
-      setIncidents(sortIncidentsByNewest(enrichedIncidents));
+      setIncidents(sortIncidentsByNewest(loadedIncidents));
     } catch (error) {
       setErrorMessage(
         error?.message || "No se pudieron cargar los incidentes.",
@@ -259,9 +207,7 @@ export default function IncidentListClient({ initialIncidents }) {
     authSession.isLoading || (isLoading && incidents.length === 0);
 
   if (shouldShowInitialLoading) {
-    return (
-      <IncidentListSkeleton />
-    );
+    return <IncidentListSkeleton />;
   }
 
   if (errorMessage) {

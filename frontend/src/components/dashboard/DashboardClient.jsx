@@ -6,72 +6,18 @@ import IncidentCard from "@/components/incidents/IncidentCard";
 import WorkflowAlerts from "@/components/notifications/WorkflowAlerts";
 import WeeklyManagerSummary from "@/components/reports/WeeklyManagerSummary";
 import AsyncState from "@/components/ui/AsyncState";
+import DashboardSkeleton from "@/components/ui/DashboardSkeleton";
 import { INCIDENT_STATUS } from "@/constants/incidentStatus";
 import { useAuthSession } from "@/hooks/useAuthSession";
-import { getIncidentById, getIncidents } from "@/lib/api";
-import {
-  getResolutionDurationMs,
-  isResolvedIncident,
-} from "@/lib/incidentWorkflow";
+import { getIncidents } from "@/lib/api";
 import { filterIncidentsByRole, getRoleLabel } from "@/lib/rolePermissions";
-import DashboardSkeleton from "@/components/ui/DashboardSkeleton";
-
-/**
- * Determina si un incidente cerrado necesita consultar su detalle para obtener
- * fecha/tiempo de resolución.
- *
- * El listado `/reportes/` puede venir sin `fecha_resolucion` o
- * `tiempo_resolucion`, mientras que el detalle `/reportes/:id/` sí los incluye.
- *
- * @param {Record<string, unknown>} incident - Incidente normalizado.
- * @returns {boolean} True si conviene enriquecerlo con detalle.
- */
-function shouldFetchIncidentDetailForResolution(incident) {
-  return Boolean(
-    incident?.id &&
-    isResolvedIncident(incident) &&
-    getResolutionDurationMs(incident) === null,
-  );
-}
-
-/**
- * Enriquece incidentes cerrados con su detalle cuando el listado no trae datos
- * suficientes para calcular el tiempo de resolución.
- *
- * Si una consulta individual falla, conserva el incidente original para no
- * romper el dashboard completo.
- *
- * @param {Record<string, unknown>[]} incidents - Incidentes del listado.
- * @returns {Promise<Record<string, unknown>[]>} Incidentes enriquecidos.
- */
-async function enrichResolvedIncidentsWithDetails(incidents) {
-  if (!Array.isArray(incidents) || incidents.length === 0) {
-    return [];
-  }
-
-  const enrichedIncidents = await Promise.all(
-    incidents.map(async (incident) => {
-      if (!shouldFetchIncidentDetailForResolution(incident)) {
-        return incident;
-      }
-
-      try {
-        const detailedIncident = await getIncidentById(incident.id);
-
-        return detailedIncident || incident;
-      } catch {
-        return incident;
-      }
-    }),
-  );
-
-  return enrichedIncidents;
-}
 
 /**
  * Sincroniza incidentes reales desde la capa de API.
  *
  * La API usa cookies HttpOnly para autenticar la sesión contra Django.
+ * El listado `/reportes/` ya devuelve datos de asignación, resolución
+ * y causa raíz, por lo que no se hacen requests individuales por incidente.
  *
  * @param {{ initialIncidents: Record<string, unknown>[] }} props - Props del componente.
  * @returns {JSX.Element} Dashboard operativo.
@@ -93,9 +39,6 @@ export default function DashboardClient({ initialIncidents }) {
   /**
    * Sincroniza los incidentes visibles mediante la capa de API del frontend.
    *
-   * También completa datos de resolución para incidentes cerrados cuando el
-   * listado viene incompleto.
-   *
    * @returns {Promise<void>}
    */
   const syncIncidentState = useCallback(async () => {
@@ -104,10 +47,8 @@ export default function DashboardClient({ initialIncidents }) {
 
     try {
       const incidents = await getIncidents();
-      const enrichedIncidents =
-        await enrichResolvedIncidentsWithDetails(incidents);
 
-      setDisplayedIncidents(enrichedIncidents);
+      setDisplayedIncidents(incidents);
     } catch (error) {
       setErrorMessage(
         error?.message || "No se pudieron cargar las métricas del dashboard.",
